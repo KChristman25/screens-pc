@@ -59,21 +59,24 @@ function search(ms = 1500) {
       try { d = JSON.parse(msg.toString('utf8')); } catch { return; }
       if (!d || d.screens !== 1 || !d.port) return;
       const key = d.id || from.address;
-      if (found.has(key)) return;
+      const loop = from.address.startsWith('127.');
+      // The same computer can answer on several networks; keep the address others can reach.
+      if (found.has(key) && (loop || !found.get(key).address.startsWith('127.'))) return;
       found.set(key, {
         name: String(d.name || from.address).slice(0, 80),
         address: from.address,
         port: d.port,
         needsPin: !!d.needsPin,
         url: `http://${from.address}:${d.port}`,
-        self: mine.has(from.address),
+        self: loop || mine.has(from.address),
       });
     });
     s.on('error', () => { try { s.close(); } catch {} resolve([...found.values()]); });
     s.bind(0, () => {
       s.setBroadcast(true);
       const msg = Buffer.from(ASK);
-      const targets = new Set(['255.255.255.255', ...networks().map((n) => n.broadcast)]);
+      // This computer too (127.0.0.1), for a copy running here and for networks that drop broadcasts to self.
+      const targets = new Set(['255.255.255.255', '127.0.0.1', ...networks().map((n) => n.broadcast)]);
       // Ask twice: one lost packet on Wi-Fi shouldn't hide a computer.
       const send = () => { for (const t of targets) s.send(msg, PORT, t, () => {}); };
       send();

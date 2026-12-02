@@ -1,11 +1,11 @@
 {
   "name": "screens-pc",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Church presentation software for Windows, ported from Churchfront Screens",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.js\"",
     "dist:win": "electron-builder --win --x64",
     "dist:mac": "electron-builder --mac --arm64"
   },
