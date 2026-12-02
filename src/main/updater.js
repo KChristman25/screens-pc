@@ -1,5 +1,7 @@
 // Updates. The installed app checks GitHub Releases for a newer version when it
-// starts and every 30 minutes. When there is one, the operator window shows an
+// starts, every 5 minutes, and when the window is clicked back into (at most once a minute).
+// GitHub allows about 60 checks an hour from one internet address, shared by every computer
+// there, so it can't be much more often than this. When there is one, the operator window shows an
 // Update button; clicking it downloads the new version and restarts into it.
 // The library and this computer's settings are not touched by an update.
 //
@@ -8,7 +10,8 @@
 
 const { app, shell } = require('electron');
 
-const EVERY = 30 * 60 * 1000;
+const EVERY = 5 * 60 * 1000;
+const SOONEST = 60 * 1000;   // a focus check never comes sooner than this after the last one
 
 class Updates {
   constructor(send) {
@@ -16,6 +19,7 @@ class Updates {
     this.state = { status: 'idle', version: app.getVersion() };
     this.updater = null;
     this.releasePage = null;
+    this.lastCheck = 0;
   }
 
   set(patch) {
@@ -47,8 +51,12 @@ class Updates {
     setInterval(() => this.check(), EVERY);
   }
 
+  /** The operator window was clicked back into. */
+  focused() { if (Date.now() - this.lastCheck >= SOONEST) this.check(); }
+
   check() {
     if (!this.updater || this.state.status === 'downloading' || this.state.status === 'ready') return;
+    this.lastCheck = Date.now();
     this.updater.checkForUpdates().catch(() => {});
   }
 

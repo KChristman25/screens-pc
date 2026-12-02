@@ -457,6 +457,7 @@ function createOperator() {
     webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), contextIsolation: true, sandbox: true },
   });
   operator.loadFile(path.join(ROOT, 'src', 'renderer', 'operator.html'));
+  operator.on('focus', () => { if (updates) updates.focused(); });
   operator.on('closed', () => {
     operator = null;
     // Closing the operator window closes the app, screens and all.
