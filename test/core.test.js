@@ -181,6 +181,64 @@ test('remote: PIN, state and commands over the network', async () => {
   }
 });
 
+test('remote: the whole operator window, mirrored, for Connect', async () => {
+  const { root, p } = macLibrary();
+  const lib = new L.Library(root).load();
+  const live = new Live(lib);
+  const edits = [];
+  const remote = new RemoteServer({
+    lib, live, staticDir: path.join(__dirname, '..', 'src', 'remote'), onCommand: (c) => live.run(c),
+    operator: {
+      dir: path.join(__dirname, '..', 'src', 'renderer'), sharedDir: path.join(__dirname, '..', 'src', 'shared'),
+      snapshot: () => ({ show: lib.show, settings: { remote: { pin: '' } } }), live: () => ({ position: live.position() }),
+      edit: async (name, args) => { edits.push(name); return { ok: name, args }; }, mediaFile: () => null,
+    },
+  });
+  assert.ok(await remote.start(18090 + Math.floor(Math.random() * 1000), '4321'));
+  const port = remote.server.address().port;
+  const raw = (pth) => new Promise((res) => http.get({ host: '127.0.0.1', port, path: pth }, (x) => { let d = ''; x.on('data', (c) => { d += c; }); x.on('end', () => res({ status: x.statusCode, body: d })); }));
+  const pin = { 'X-Pin': '4321' };
+  try {
+    const page = await raw('/operator/');
+    assert.equal(page.status, 200);
+    assert.match(page.body, /<script src="web-api.js"><\/script>\s*<script src="operator.js">/, 'the web bridge loads before the window');
+    assert.equal((await raw('/operator/web-api.js')).status, 200);
+    assert.equal((await raw('/shared/render.js')).status, 200);
+    assert.equal((await raw('/operator/../main/main.js')).status, 404, 'nothing outside the window files');
+    assert.equal((await raw('/operator/%2e%2e/main/main.js')).status, 404);
+    assert.equal((await request(port, 'GET', '/api/snapshot')).status, 401, 'no PIN, no library');
+    assert.equal((await request(port, 'GET', '/api/snapshot', null, pin)).body.settings.remote.pin, '');
+    const ok = await request(port, 'POST', '/api/edit', { name: 'renamePlaylist', args: { id: 'x', name: 'y' } }, pin);
+    assert.equal(ok.status, 200);
+    for (const name of ['chooseLibrary', 'openLibraryFolder', 'setRemote', 'connect', 'addMediaToSlide']) {
+      assert.equal((await request(port, 'POST', '/api/edit', { name }, pin)).status, 400, name + ' only on the computer itself');
+    }
+    assert.deepEqual(edits, ['renamePlaylist']);
+    const go = await request(port, 'POST', '/api/cmd', { type: 'go', presID: p.id, index: 0 }, pin);
+    assert.equal(go.body.ok, true);
+    assert.equal((await request(port, 'POST', '/api/cmd', { type: 'showScreens', on: false }, pin)).body.ok, true);
+    assert.equal(live.state.showScreens, false, 'the Outputs switch works from the mirror');
+    assert.equal((await request(port, 'GET', '/api/hello')).body.operator, true);
+  } finally {
+    remote.stop();
+    clearTimeout(live.autoTimer);
+  }
+});
+
+test('live: next item, clear announcements, outputs switch', () => {
+  const { root, p } = macLibrary();
+  const lib = new L.Library(root).load();
+  const live = new Live(lib);
+  live.run({ type: 'go', presID: p.id, index: 0 });
+  live.run({ type: 'clear', layer: 'announcements' });
+  assert.equal(live.state.slideCleared, false, 'a song is not an announcement');
+  assert.equal(live.position().presKind, 'song');
+  assert.equal(live.run({ type: 'showScreens' }).ok, true);
+  assert.equal(live.state.showScreens, false);
+  assert.equal(live.run({ type: 'nextItem' }).ok, false, 'not fired from a service: no next item');
+  clearTimeout(live.autoTimer);
+});
+
 test('discovery: a computer with the remote on is found on the network', async () => {
   const discovery = require('../src/main/discovery');
   const r = new discovery.Responder(() => ({ id: 'TEST-ID', name: 'Church PC', port: 8090, needsPin: true }));

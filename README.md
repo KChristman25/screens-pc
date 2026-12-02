@@ -22,12 +22,17 @@ These links always give the newest version. Every version and what changed: [Rel
 (or System Settings > Privacy & Security > **Open Anyway**). New versions show an **Update** button that opens
 the download.
 
-**Controlling one computer from another:** on the computer running the show, open **Settings** and turn on
-"Let other computers run the show". On the other computer, click **Connect** at the top: it's listed by name.
-A phone or any browser works too, at the address shown in Settings.
+**Controlling one computer from another:** on the computer running the show, open **Setup** and turn on
+"Let other computers run the show". On the other computer, click **Connect** (in the top bar, or the Connect menu):
+it's listed by name. It opens that computer's whole window, live, and you click through it as if you were there.
+Both computers need version 0.2.0 or later for that; an older one shows the simple remote. A phone or any browser
+works too, at the address shown in Setup.
 
 ## What it does (stage 1)
 
+- The top bar of Churchfront Screens: Show / Edit / Setup, the look, Previous / Next / next item, Clear all and
+  each layer's clear (lit while it's up), the service and monitor toggles, Screens, the Outputs switch and a clock;
+  the Program and Next monitors above the slides; Churchfront's keys (F1 clear all, F2 slide, F3 media, F5 messages, F6 to logo)
 - Services (playlists) with headers, drag and drop from the library, and Next running on into the next item
 - Songs and slides: type or paste words (`[Verse 1]` starts a section, a blank line starts a slide)
 - Themes from the library, Looks (which layers and theme each screen shows)

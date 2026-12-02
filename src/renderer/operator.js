@@ -4,6 +4,11 @@ const R = window.ScreensRender;
 const api = window.screens;
 const $ = (s) => document.querySelector(s);
 
+const REMOTE = !!window.screensRemote;   // this window is another computer's, mirrored over the network
+const isMac = (api.platform || navigator.platform || '').toLowerCase().startsWith('mac') || api.platform === 'darwin';
+// The window's own layout, kept between launches, as Churchfront Screens keeps UIState.
+const ui = Object.assign({ mode: 'edit', serviceOff: false, monitorsOff: false }, JSON.parse(localStorage.getItem('screens-ui') || '{}'));
+const saveUI = () => localStorage.setItem('screens-ui', JSON.stringify(ui));
 let snap = null;              // the library and settings, from the app
 let livePos = null;           // the live position
 let view = { playlistID: null, itemID: null, presID: null, kind: 'all', search: '' };
@@ -169,7 +174,7 @@ function currentPlaylist() { return snap.show.playlists.find((p) => p.id === vie
 
 function renderService() {
   const pl = currentPlaylist();
-  $('#serviceCol').hidden = !pl;
+  $('#serviceCol').hidden = !pl || ui.serviceOff;
   if (!pl) return;
   $('#serviceName').textContent = pl.name;
   const ul = $('#serviceItems');
@@ -372,7 +377,11 @@ function bibleDialog() {
 // ---- Settings: screens, remote, library
 
 function settingsDialog() {
-  modal((card, close) => {
+  if (ui.mode === 'setup') { const page = $('#setupPage'); page.innerHTML = ''; buildSettings(page, () => {}); return; }
+  modal(buildSettings);
+}
+function buildSettings(card, close) {
+  {
     const s = snap.settings;
     // Screens
     const rows = snap.show.screens.map((scr) => {
@@ -426,8 +435,16 @@ function settingsDialog() {
     const applyRemote = async () => showStatus(await edit('setRemote', { enabled: on.checked, port: port.value, pin: pin.value }));
     on.onchange = applyRemote;
 
+    if (REMOTE) {
+      card.append(h('h1', { text: 'Setup' }), h('h3', { text: 'Screens' }), h('table', {}, ...rows),
+        h('div', { class: 'row' }, h('button', { class: 'small', text: '+ Audience screen', onclick: async () => { await edit('addScreen', { role: 'audience' }); settingsDialog(); } }),
+          h('button', { class: 'small', text: '+ Stage display', onclick: async () => { await edit('addScreen', { role: 'stage' }); settingsDialog(); } })),
+        h('div', { class: 'note', text: `You are controlling ${document.title.replace(/^Screens · /, '')}. These are its screens. Its web remote and library folder are set on that computer.` }),
+        h('div', { class: 'actions' }, h('button', { class: 'primary', text: 'Done', onclick: close })));
+      return;
+    }
     card.append(
-      h('h1', { text: 'Settings' }),
+      h('h1', { text: ui.mode === 'setup' ? 'Setup' : 'Settings' }),
       h('h3', { text: 'Screens' }),
       h('table', {}, ...rows),
       h('div', { class: 'row' }, h('button', { class: 'small', text: '+ Audience screen', onclick: async () => { await edit('addScreen', { role: 'audience' }); settingsDialog(); } }),
@@ -449,7 +466,7 @@ function settingsDialog() {
       ...(snap.problems || []).map((p) => h('div', { class: 'err', text: p })),
       h('div', { class: 'actions' }, h('button', { class: 'primary', text: 'Done', onclick: close })),
     );
-  });
+  }
 }
 
 // ---- Connect: control another computer
@@ -549,7 +566,8 @@ function renderLive(data) {
   if (livePos.presName && !livePos.slideCleared) info.append(h('b', { text: livePos.presName }), ' · ', livePos.groupName || '');
   else info.append(livePos.media ? 'Media only' : 'Nothing on the screens');
   $('#nextText').textContent = livePos.nextText || '';
-  $('#blackout').classList.toggle('on', !!livePos.blackout);
+  renderTopState();
+  renderMonitors(f);
   // Live markers in the lists and grid.
   document.querySelectorAll('.tile.live').forEach((t) => t.classList.remove('live'));
   if (!livePos.slideCleared && livePos.presID === view.presID) {
@@ -566,30 +584,144 @@ function renderServiceMarkers() {
 
 function renderRemoteBadge(st) {
   const b = $('#remoteBadge');
-  if (!st || !st.running) { b.className = 'badge down'; b.textContent = 'Remote off'; return; }
+  if (!st || !st.running) { b.className = 'badge down'; b.textContent = 'Remote off'; b.title = 'Web remote: off. Click to set it up.'; return; }
   b.className = 'badge up';
-  b.textContent = 'Remote: ' + ((st.addresses[0] && st.addresses[0].url.replace('http://', '')) || 'on');
+  b.textContent = 'Remote on';
+  b.title = 'Web remote: on at ' + ((st.addresses[0] && st.addresses[0].url.replace('http://', '')) || 'this computer') + '. Click for Setup.';
 }
 
-// ---- Top bar
+// ---- Top bar (as Churchfront Screens' toolbar)
+
+for (const el of document.querySelectorAll('[data-icon]')) {
+  el.prepend(ScreensIcons.icon(el.dataset.icon, Number(el.dataset.size) || (el.classList.contains('tb-pane') || el.classList.contains('tb-icon') ? 13 : 11)));
+}
+$('#logo').onerror = () => { $('#logo').hidden = true; };
+if (api.platform === 'darwin' && !REMOTE) document.body.classList.add('mac-titlebar');
+if (REMOTE) { $('#connectBtn').hidden = true; $('#updateBtn').remove(); $('#remoteBadge').hidden = true; }
+
+function setMode(m) {
+  ui.mode = m; saveUI();
+  document.body.classList.toggle('mode-show', m === 'show');
+  document.body.classList.toggle('mode-setup', m === 'setup');
+  $('#setupPage').hidden = m !== 'setup';
+  for (const b of document.querySelectorAll('#modeSwitch button')) b.classList.toggle('on', b.dataset.mode === m);
+  if (m === 'setup') settingsDialog(); else $('#setupPage').innerHTML = '';
+}
+for (const b of document.querySelectorAll('#modeSwitch button')) b.onclick = () => setMode(b.dataset.mode);
+
+function applyPanes() {
+  document.body.classList.toggle('monitors-off', !!ui.monitorsOff);
+  $('#paneService').classList.toggle('on', !ui.serviceOff);
+  $('#paneService').title = (ui.serviceOff ? 'Show' : 'Hide') + ' the service (' + (isMac ? 'Command Option 1' : 'Ctrl+Alt+1') + ')';
+  const mb = $('#monitorsBtn');
+  mb.replaceChildren(ScreensIcons.icon(ui.monitorsOff ? 'monitorsOff' : 'monitors', 13));
+  mb.title = (ui.monitorsOff ? 'Show' : 'Hide') + ' the Program and Next monitors (' + (isMac ? 'Command Option P' : 'Ctrl+Alt+P') + ')';
+  if (snap) renderService();
+}
+$('#paneService').onclick = () => { ui.serviceOff = !ui.serviceOff; saveUI(); applyPanes(); };
+$('#monitorsBtn').onclick = () => { ui.monitorsOff = !ui.monitorsOff; saveUI(); applyPanes(); };
 
 function renderLooks() {
-  const s = $('#look');
-  s.innerHTML = '';
-  for (const l of snap.show.looks) s.append(h('option', { value: l.id, text: l.name }));
-  s.parentElement.hidden = !snap.show.looks.length;
-  s.value = snap.show.lookID || '';
+  const l = snap.show.looks.find((x) => x.id === snap.show.lookID) || snap.show.looks[0];
+  $('#lookBtn').hidden = !snap.show.looks.length;
+  $('#lookName').textContent = l ? l.name : '';
+  // A warning dot on Screens while no audience screen has an output.
+  const outs = snap.settings.outputs || {};
+  const hasAudience = snap.show.screens.some((s) => s.role === 'audience' && s.enabled !== false && outs[s.id] && outs[s.id].type !== 'none');
+  $('#screensWarn').hidden = hasAudience;
+  $('#screensBtn').title = hasAudience ? 'Screen setup' : 'Choose your presentation screen';
 }
-$('#look').onchange = (e) => cmd({ type: 'look', lookID: e.target.value });
-document.querySelectorAll('[data-clear]').forEach((b) => { b.onclick = () => cmd({ type: 'clear', layer: b.dataset.clear }); });
-$('#blackout').onclick = () => cmd({ type: 'blackout' });
+$('#lookBtn').onclick = (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  menu(r.left, r.bottom + 4, snap.show.looks.map((l) => ({ label: (l.id === snap.show.lookID ? '✓ ' : '   ') + l.name, run: () => cmd({ type: 'look', lookID: l.id }) })));
+};
+
+function renderTopState() {
+  if (!livePos) return;
+  const ann = livePos.presKind === 'announcement';
+  const slideUp = !livePos.slideCleared && !!livePos.presID;
+  const on = { slide: slideUp && !ann, announcements: slideUp && ann, media: !!livePos.media, messages: !!livePos.stageMessage, logo: !!livePos.blackout };
+  for (const b of document.querySelectorAll('#clearBar button')) b.classList.toggle('on', !!on[b.dataset.clear]);
+  $('#clearAll').classList.toggle('on', slideUp || on.media || on.messages);
+  $('#outputsSwitch').classList.toggle('on', livePos.showScreens !== false);
+}
+const clearCmd = {
+  slide: { type: 'clear', layer: 'slide' },
+  media: { type: 'clear', layer: 'media' },
+  messages: { type: 'clear', layer: 'message' },
+  announcements: { type: 'clear', layer: 'announcements' },
+  logo: { type: 'blackout' },
+};
+for (const b of document.querySelectorAll('#clearBar button')) b.onclick = () => clearCmd[b.dataset.clear] && cmd(clearCmd[b.dataset.clear]);
+$('#clearAll').onclick = () => cmd({ type: 'clear', layer: 'all' });
+$('#prevSlide').onclick = () => cmd({ type: 'prev' });
+$('#nextBtnTop').onclick = () => cmd({ type: 'next' });
+$('#nextItem').onclick = () => cmd({ type: 'nextItem' });
+$('#outputsSwitch').onclick = () => cmd({ type: 'showScreens', on: !(livePos && livePos.showScreens !== false) });
+$('#screensBtn').onclick = () => setMode('setup');
 $('#prevBtn').onclick = () => cmd({ type: 'prev' });
 $('#nextBtn').onclick = () => cmd({ type: 'next' });
+
+// The clear labels give way to icons when the window is narrow, as in the Mac app.
+function fitTop() {
+  const top = $('#top'), cl = document.body.classList;
+  const steps = ['narrow-top', 'narrower-top'];
+  cl.remove(...steps);
+  for (const st of steps) { if (top.scrollWidth <= top.clientWidth + 1) break; cl.add(st); }
+}
+addEventListener('resize', fitTop);
+
+const clockFmt = () => { const d = new Date(); return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; };
+setInterval(() => { $('#clock').textContent = clockFmt(); }, 1000);
+$('#clock').textContent = clockFmt();
+
+// ---- Program and Next monitors
+
+let programCanvas = null, lastProgram = '';
+function renderMonitors(f) {
+  const key = JSON.stringify([f.slide, f.theme, f.media && f.media.path, f.blackout, livePos.showScreens]);
+  const onAir = !livePos.slideCleared || !!livePos.media;
+  $('#tallyProgram').className = 'tally' + (onAir ? ' program' : '');
+  $('#monProgram').classList.toggle('onair', onAir);
+  if (key !== lastProgram) {
+    lastProgram = key;
+    if (!programCanvas) programCanvas = R.canvas($('#monProgram'), '#000');
+    programCanvas.innerHTML = '';
+    if (!f.blackout) {
+      if (f.media) { const m = R.mediaBox(f.media, null, { muted: true }); if (m) programCanvas.append(m); }
+      if (f.slide) { const sl = R.slide(f.slide, f.theme, { noBackground: f.noBackground }); programCanvas.append(sl); requestAnimationFrame(() => R.fitAll(sl)); }
+    }
+  }
+  const pres = livePos.presID && presByID().get(livePos.presID);
+  const order = ordered(pres);
+  $('#programDetail').textContent = pres && !livePos.slideCleared
+    ? `${pres.name} · ${livePos.groupName || ''} · ${livePos.index + 1}/${order.length}` : (livePos.media ? 'Media' : 'Clear');
+  // Next: the next slide of what's live, or the first slide of what's open.
+  let next = null, nextPres = null;
+  if (pres && !livePos.slideCleared) {
+    next = order.slice(livePos.index + 1).find((x) => x.slide.enabled !== false) || null; nextPres = pres;
+    if (!next && pres.loops) next = order.find((x) => x.slide.enabled !== false) || null;
+    if (!next) {
+      const pl = snap.show.playlists.find((x) => x.id === livePos.playlistID);
+      const items = (pl && pl.items) || [];
+      for (let i = items.findIndex((it) => it.id === livePos.itemID) + 1; i > 0 && i < items.length; i++) {
+        const c = enumCase(items[i].kind);
+        const p2 = c.name === 'presentation' && presByID().get(c.value);
+        if (p2 && ordered(p2).length) { nextPres = p2; next = ordered(p2)[0]; break; }
+      }
+    }
+  } else if (currentPres()) { nextPres = currentPres(); next = ordered(nextPres).find((x) => x.slide.enabled !== false) || null; }
+  const box = $('#monNext');
+  box.innerHTML = '';
+  if (next) R.thumbnail(box, next.slide, themeFor(nextPres));
+  $('#nextDetail').textContent = next ? `${next.group.name} · ${next.index + 1}` : 'Nothing next';
+}
+
 $('#stageSend').onclick = () => cmd({ type: 'stageMessage', text: $('#stageMsg').value });
 $('#stageMsg').onkeydown = (e) => { if (e.key === 'Enter') $('#stageSend').click(); };
 $('#stageClear').onclick = () => { $('#stageMsg').value = ''; cmd({ type: 'stageMessage', text: '' }); };
-$('#settingsBtn').onclick = settingsDialog;
-$('#remoteBadge').onclick = settingsDialog;
+$('#settingsBtn').onclick = () => (ui.mode === 'setup' ? null : settingsDialog());
+$('#remoteBadge').onclick = () => setMode('setup');
 $('#newService').onclick = async () => { const n = await ask('New service', 'Sunday', 'Create'); if (n) { const r = await edit('createPlaylist', { name: n }); view.playlistID = r.id; view.itemID = null; view.presID = null; render(); } };
 $('#newItem').onclick = () => editor(null, view.playlistID);
 $('#bibleBtn').onclick = bibleDialog;
@@ -613,13 +745,21 @@ document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
   if (typing && !/^F\d+$/.test(e.key)) return;
   const k = e.key;
-  if ((e.ctrlKey || e.metaKey) && (k === 'k' || k === 'K')) { e.preventDefault(); connectDialog(); return; }
+  const mod = isMac ? e.metaKey : e.ctrlKey;
+  if (mod && (k === 'k' || k === 'K')) { e.preventDefault(); if (!REMOTE) connectDialog(); return; }
+  // Modes: Control Command 1/2/4 on a Mac, Ctrl Shift 1/2/4 on a PC.
+  const modeKey = isMac ? e.ctrlKey && e.metaKey : e.ctrlKey && e.shiftKey;
+  if (modeKey && ['Digit1', 'Digit2', 'Digit4'].includes(e.code)) { e.preventDefault(); setMode({ Digit1: 'show', Digit2: 'edit', Digit4: 'setup' }[e.code]); return; }
+  if (mod && e.altKey && e.code === 'Digit1') { e.preventDefault(); $('#paneService').click(); return; }
+  if (mod && e.altKey && e.code === 'KeyP') { e.preventDefault(); $('#monitorsBtn').click(); return; }
+  if (mod && !e.altKey && !e.shiftKey && e.code === 'Digit1') { e.preventDefault(); $('#outputsSwitch').click(); return; }
   if (k === ' ' || k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown') { e.preventDefault(); cmd({ type: 'next' }); }
   else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') { e.preventDefault(); cmd({ type: 'prev' }); }
-  else if (k === 'F1') { e.preventDefault(); cmd({ type: 'clear', layer: 'slide' }); }
-  else if (k === 'F2') { e.preventDefault(); cmd({ type: 'clear', layer: 'media' }); }
-  else if (k === 'F3') { e.preventDefault(); cmd({ type: 'clear', layer: 'all' }); }
-  else if (k === 'b' || k === 'B') { cmd({ type: 'blackout' }); }
+  else if (k === 'F1') { e.preventDefault(); cmd({ type: 'clear', layer: 'all' }); }
+  else if (k === 'F2') { e.preventDefault(); cmd(clearCmd.slide); }
+  else if (k === 'F3') { e.preventDefault(); cmd(clearCmd.media); }
+  else if (k === 'F5') { e.preventDefault(); cmd(clearCmd.messages); }
+  else if (k === 'F6' || k === 'b' || k === 'B') { e.preventDefault(); cmd(clearCmd.logo); }
 });
 
 // ---- Startup
@@ -632,7 +772,10 @@ function render() {
   if (livePos && lastFrame) renderLive({ position: livePos, preview: lastFrame });
 }
 let lastFrame = null;
-api.on('library', (s) => { snap = s; render(); });
+api.on('library', (s) => {
+  snap = s; render();
+  if (ui.mode === 'setup' && !$('#setupPage').contains(document.activeElement)) settingsDialog();
+});
 api.on('live', (d) => { lastFrame = d.preview; renderLive(d); });
 api.on('remote', (st) => { if (snap) snap.remote = st; renderRemoteBadge(st); });
 
@@ -643,6 +786,8 @@ api.on('remote', (st) => { if (snap) snap.remote = st; renderRemoteBadge(st); })
   const first = currentPlaylist() && (currentPlaylist().items || []).find((i) => enumCase(i.kind).name === 'presentation' && presByID().has(enumCase(i.kind).value));
   if (first) { view.itemID = first.id; view.presID = enumCase(first.kind).value; }
   render();
+  applyPanes(); setMode(ui.mode); fitTop();
+  if (REMOTE) document.title = 'Screens · ' + (snap.computerName || 'another computer');
   const d = await api.live();
   lastFrame = d.preview;
   renderLive(d);

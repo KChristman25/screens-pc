@@ -1,3 +1,5 @@
 node_modules/
 dist/
 .DS_Store
+# Local preview only: Churchfront brand artwork, never committed or shipped
+src/renderer/brand/

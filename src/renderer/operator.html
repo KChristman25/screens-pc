@@ -9,23 +9,55 @@
 </head>
 <body>
 <header id="top">
-  <div class="brand">Screens <span>PC</span></div>
-  <label class="look">Look <select id="look"></select></label>
-  <button id="connectBtn" title="Control another computer (Ctrl+K)">Connect</button>
-  <div class="spacer"></div>
-  <div class="clears">
-    <button data-clear="slide" title="F1">Clear Slide</button>
-    <button data-clear="media" title="F2">Clear Media</button>
-    <button data-clear="all" class="danger" title="F3">Clear All</button>
-    <button id="blackout" title="B">Black</button>
+  <div class="tb-group">
+    <div class="brand" title="Screens PC"><img id="logo" src="brand/screens-logo.svg" alt=""><span>SCREENS</span></div>
+    <div class="vline"></div>
+    <div id="modeSwitch" class="modeswitch">
+      <button data-mode="show" title="Show: run the service (Ctrl+Alt+1)">SHOW</button>
+      <button data-mode="edit" title="Edit: build the show (Ctrl+Alt+2)">EDIT</button>
+      <button data-mode="setup" title="Setup: screens, outputs, the remote and the library (Ctrl+Alt+4)">SETUP</button>
+    </div>
+    <button id="customizeBtn" class="tb-icon show-only" data-icon="customize" disabled title="Customize Show mode: not in Screens PC yet"></button>
+    <button id="lookBtn" class="lookmenu" title="Choose the look: what every screen shows right now"><span class="caps">Look</span><b id="lookName"></b><i data-icon="chevron" data-size="10"></i></button>
   </div>
   <div class="spacer"></div>
-  <button id="updateBtn" class="update" hidden></button>
-  <button id="remoteBadge" class="badge" title="Web remote"></button>
-  <button id="settingsBtn" title="Screens, remote and library">Settings</button>
+  <div class="tb-group transport">
+    <button id="prevSlide" class="tb-tr" data-icon="prev" data-size="12" title="Previous slide (Left arrow)"></button>
+    <button id="nextBtnTop" class="sig" title="Next slide (Space). From the end of an item, the next item in the service.">NEXT <i data-icon="play" data-size="11"></i></button>
+    <button id="nextItem" class="tb-tr" data-icon="nextItem" data-size="12" title="Next service item"></button>
+    <div class="vline wide"></div>
+    <button id="clearAll" class="clearall" title="Clear every layer (F1)">CLEAR ALL</button>
+    <div id="clearBar" class="clearbar">
+      <button data-clear="slide" data-icon="slide" title="Clear slide (F2)"><span>Slide</span></button>
+      <button data-clear="media" data-icon="media" title="Clear media (F3)"><span>Media</span></button>
+      <button data-clear="audio" data-icon="audio" disabled title="Clear audio: Screens PC has no audio layer yet"><span>Audio</span></button>
+      <button data-clear="overlays" data-icon="overlays" disabled title="Clear overlays (F4): Screens PC has no overlays yet"><span>Overlays</span></button>
+      <button data-clear="messages" data-icon="messages" title="Clear messages (F5): the stage message"><span>Messages</span></button>
+      <button data-clear="announcements" data-icon="announcements" title="Clear announcements"><span>Announcements</span></button>
+      <button data-clear="logo" data-icon="logo" class="logo" title="Clear to logo (F6). No logo yet, so the screens go black."><span>To logo</span></button>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <div class="tb-group">
+    <button id="updateBtn" class="update" hidden></button>
+    <button id="connectBtn" class="tb-text" data-icon="connect" title="Control another computer (Ctrl+K)"><span>Connect</span></button>
+    <button id="remoteBadge" class="badge" title="Web remote"></button>
+    <div class="panes">
+      <button id="paneService" class="tb-pane" data-icon="service" title="Hide the service (Ctrl+Alt+1)"></button>
+      <button id="paneMedia" class="tb-pane" data-icon="photo" disabled title="Media browser: not in Screens PC yet"></button>
+      <button id="paneAudio" class="tb-pane" data-icon="music" disabled title="Audio browser: not in Screens PC yet"></button>
+    </div>
+    <div class="vline"></div>
+    <button id="monitorsBtn" class="tb-icon" data-icon="monitors" title="Hide the Program and Next monitors (Ctrl+Alt+P)"></button>
+    <button id="screensBtn" class="tb-text" data-icon="displays" title="Screen setup"><span>Screens</span><b id="screensWarn" class="warn" hidden></b></button>
+    <button id="outputsSwitch" class="switch" title="Show or hide every output (Ctrl+1)"><span class="track"><span class="knob"></span></span><span>Outputs</span></button>
+    <div id="clock" class="clock"></div>
+    <button id="settingsBtn" class="tb-icon" data-icon="settings" title="Settings"></button>
+  </div>
 </header>
 
 <main>
+  <section id="setupPage" hidden></section>
   <aside id="side">
     <section>
       <div class="head"><h2>Services</h2><button id="newService" class="small" title="New service">+</button></div>
@@ -56,6 +88,10 @@
       </div>
     </div>
     <div id="slidesCol">
+      <div id="monitors">
+        <div class="mon"><div class="monhead"><span id="tallyProgram" class="tally">PROGRAM</span><span id="programDetail"></span></div><div id="monProgram" class="monbox"></div></div>
+        <div class="mon"><div class="monhead"><span class="tally next">NEXT</span><span id="nextDetail"></span></div><div id="monNext" class="monbox"></div></div>
+      </div>
       <div id="itemBar" hidden>
         <h2 id="itemName"></h2>
         <span id="itemKind" class="chip"></span>
@@ -88,7 +124,7 @@
       <button id="stageClear" class="small">✕</button>
     </div>
     <div class="keys">
-      <b>Keys</b> Space / → next · ← previous · F1 clear slide · F2 clear media · F3 clear all · B black
+      <b>Keys</b> Space / → next · ← previous · F1 clear all · F2 slide · F3 media · F5 messages · F6 to logo
     </div>
   </aside>
 </main>
@@ -97,6 +133,7 @@
 <div id="menu" hidden></div>
 <div id="toast" hidden></div>
 
+<script src="icons.js"></script>
 <script src="../shared/render.js"></script>
 <script src="operator.js"></script>
 </body>

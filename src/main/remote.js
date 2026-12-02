@@ -7,6 +7,15 @@
 //   GET  /api/pres/:id     one presentation's slides, as text
 //   POST /api/cmd          a live command (next, prev, go, clear, stageMessage, ...)
 //   GET  /api/events       server-sent events: "live" and "library" when they change
+//
+// The whole operator window, mirrored (what Connect opens): the same page the app shows,
+// talking to this computer over HTTP instead of from inside the app.
+//   GET  /operator/        the operator window (with web-api.js standing in for the app)
+//   GET  /api/snapshot     the library and settings (the PIN left out)
+//   GET  /api/live         the live position and the preview frame
+//   POST /api/edit         a library edit, as the operator window makes them
+//   GET  /media/<path>     a media file the library uses
+//   events "op-live"       the live position and preview frame, for mirrored windows
 
 const http = require('http');
 const os = require('os');
@@ -33,7 +42,8 @@ const sameSecret = (a, b) => {
 };
 
 class RemoteServer {
-  constructor({ lib, live, staticDir, onCommand }) {
+  constructor({ lib, live, staticDir, onCommand, operator }) {
+    this.operator = operator || null;   // { dir, sharedDir, snapshot(), live(), edit(name, args), mediaFile(path) }
     this.lib = lib;
     this.live = live;
     this.staticDir = staticDir;
@@ -94,7 +104,14 @@ class RemoteServer {
       const type = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css' }[file.split('.').pop()];
       return this.send(res, 200, fs.readFileSync(path.join(this.staticDir, file)), type);
     }
-    if (req.method === 'GET' && p === '/api/hello') return this.send(res, 200, { needsPin: !!this.pin, name: os.hostname() });
+    if (req.method === 'GET' && p === '/api/hello') return this.send(res, 200, { needsPin: !!this.pin, name: os.hostname(), operator: !!this.operator });
+    if (req.method === 'GET' && this.operator && (p.startsWith('/operator/') || p === '/shared/render.js')) return this.operatorFile(res, p);
+    if (req.method === 'GET' && this.operator && p.startsWith('/media/')) {
+      if (!this.authorized(req, url)) return this.send(res, 401, { error: 'Wrong PIN' });
+      const file = this.operator.mediaFile(decodeURIComponent(p.slice(7)));
+      if (!file) return this.send(res, 404, { error: 'Not found' });
+      return sendFile(req, res, file);
+    }
     if (!p.startsWith('/api/')) return this.send(res, 404, { error: 'Not found' });
     if (!this.authorized(req, url)) return this.send(res, 401, { error: 'Wrong PIN' });
 
@@ -107,9 +124,17 @@ class RemoteServer {
     if (req.method === 'POST' && p === '/api/cmd') {
       const cmd = await readJSON(req);
       // The remote runs the show; it never edits or deletes the library.
-      const allowed = ['go', 'next', 'prev', 'clear', 'stageMessage', 'look', 'blackout'];
+      const allowed = ['go', 'next', 'prev', 'nextItem', 'clear', 'stageMessage', 'look', 'blackout', 'showScreens'];
       if (!allowed.includes(cmd.type)) return this.send(res, 400, { error: 'Not allowed from the remote' });
       return this.send(res, 200, this.onCommand(cmd));
+    }
+    if (this.operator && req.method === 'GET' && p === '/api/snapshot') return this.send(res, 200, this.operator.snapshot());
+    if (this.operator && req.method === 'GET' && p === '/api/live') return this.send(res, 200, this.operator.live());
+    if (this.operator && req.method === 'POST' && p === '/api/edit') {
+      const { name, args } = await readJSON(req);
+      if (!REMOTE_EDITS.has(name)) return this.send(res, 400, { error: 'That can only be done on the computer itself.' });
+      try { return this.send(res, 200, { result: await this.operator.edit(name, args || {}) }); }
+      catch (e) { return this.send(res, 400, { error: e.message }); }
     }
     if (req.method === 'GET' && p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -120,6 +145,21 @@ class RemoteServer {
       return;
     }
     return this.send(res, 404, { error: 'Not found' });
+  }
+
+  /** The operator window's own files, read from the app; nothing else on this computer. */
+  operatorFile(res, p) {
+    const o = this.operator;
+    const base = p === '/shared/render.js' ? o.sharedDir : o.dir;
+    const rel = p === '/shared/render.js' ? 'render.js' : decodeURIComponent(p.slice('/operator/'.length)) || 'operator.html';
+    const file = path.resolve(base, rel);
+    const type = TYPES[path.extname(file).toLowerCase()];
+    if (!type || !file.startsWith(path.resolve(base) + path.sep) || !fs.existsSync(file)) return this.send(res, 404, { error: 'Not found' });
+    let body = fs.readFileSync(file);
+    if (rel === 'operator.html') {
+      body = body.toString('utf8').replace('<script src="operator.js"></script>', '<script src="web-api.js"></script>\n<script src="operator.js"></script>');
+    }
+    return this.send(res, 200, body, type);
   }
 
   broadcast(event, data) {
@@ -159,6 +199,39 @@ function presOutline(pres) {
   };
 }
 
+// What a mirrored operator window may change. Not: picking or opening this computer's folders,
+// its remote and name (it could lock itself out), or anything that opens a dialog here.
+const REMOTE_EDITS = new Set(['createPresentation', 'updatePresentation', 'setSlideNotes', 'toggleSlide', 'deletePresentation',
+  'createPlaylist', 'renamePlaylist', 'deletePlaylist', 'addToPlaylist', 'removeFromPlaylist', 'moveInPlaylist',
+  'bibleLookup', 'makeScripture', 'setOutput', 'addScreen', 'renameScreen', 'removeScreen', 'setScreenStageLayout',
+  'reloadLibrary', 'removeSlideMedia']);
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.png': 'image/png',
+};
+const MEDIA_TYPES = {
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp',
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
+};
+
+/** A file, with byte ranges so videos can seek. */
+function sendFile(req, res, file) {
+  const size = fs.statSync(file).size;
+  const type = MEDIA_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? parseInt(m[1], 10) : size - parseInt(m[2], 10);
+    let end = m[1] && m[2] ? parseInt(m[2], 10) : size - 1;
+    start = Math.max(0, start); end = Math.min(size - 1, end);
+    if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); return res.end(); }
+    res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Cache-Control': 'no-store' });
+    return fs.createReadStream(file, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' });
+  fs.createReadStream(file).pipe(res);
+}
+
 function readJSON(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -168,4 +241,4 @@ function readJSON(req) {
   });
 }
 
-module.exports = { RemoteServer, addresses, presOutline };
+module.exports = { RemoteServer, addresses, presOutline, REMOTE_EDITS };

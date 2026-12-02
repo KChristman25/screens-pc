@@ -17,7 +17,8 @@ class Live extends EventEmitter {
       slideCleared: true,
       media: null,          // a MediaRef on the media layer
       stageMessage: '',
-      blackout: false,      // every audience screen to black
+      blackout: false,      // every audience screen to black (Clear to logo, with no logo set)
+      showScreens: true,    // the Outputs switch: every output window open or closed
     };
     this.autoTimer = null;
     this.rev = 0;
@@ -106,6 +107,8 @@ class Live extends EventEmitter {
 
   clear(layer) {
     if (layer === 'slide' || layer === 'all') this.state.slideCleared = true;
+    // Announcements run on the slide layer here, so clearing them clears the slide when one is up.
+    if (layer === 'announcements') { const p = this.presentation(); if (p && p.kind === 'announcement') this.state.slideCleared = true; }
     if (layer === 'media' || layer === 'all') this.state.media = null;
     if (layer === 'message' || layer === 'all') this.state.stageMessage = '';
     if (layer === 'all') this.state.blackout = false;
@@ -127,6 +130,8 @@ class Live extends EventEmitter {
       case 'go': return { ok: this.go(c.presID, c.index, { playlistID: c.playlistID ?? null, itemID: c.itemID ?? null }) };
       case 'next': return { ok: this.next() };
       case 'prev': return { ok: this.prev() };
+      case 'nextItem': { const n = this.nextItem(1); return { ok: n ? this.goItem(n) : false }; }
+      case 'showScreens': this.state.showScreens = c.on ?? !this.state.showScreens; this.changed(); return { ok: true };
       case 'clear': this.clear(c.layer || 'all'); return { ok: true };
       case 'media': this.state.media = c.media || null; this.changed(); return { ok: true };
       case 'stageMessage': this.state.stageMessage = String(c.text || '').slice(0, 500); this.changed(); return { ok: true };
@@ -144,6 +149,7 @@ class Live extends EventEmitter {
     return {
       ...this.state,
       presName: pres ? pres.name : null,
+      presKind: pres ? pres.kind : null,
       groupName: cur ? cur.group.name : null,
       text: cur && !this.state.slideCleared ? slideText(cur.slide) : '',
       nextText: next ? slideText(next.slide) : '',

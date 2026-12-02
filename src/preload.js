@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('screens', {
+  platform: process.platform,
   snapshot: () => ipcRenderer.invoke('snapshot'),
   live: () => ipcRenderer.invoke('live'),
   cmd: (c) => ipcRenderer.invoke('cmd', c),

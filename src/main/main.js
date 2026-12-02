@@ -103,7 +103,7 @@ function sendFrames() {
     if (w && !w.isDestroyed()) w.webContents.send('frame', frameFor(scr));
   }
   if (operator && !operator.isDestroyed()) operator.webContents.send('live', operatorLive());
-  if (remote) remote.broadcast('live', live.position());
+  if (remote) { remote.broadcast('live', live.position()); remote.broadcast('op-live', operatorLive()); }
 }
 
 function operatorLive() {
@@ -127,7 +127,7 @@ function syncOutputs() {
   const wanted = new Set();
   for (const scr of lib.show.screens) {
     const out = settings.outputs[scr.id] || { type: 'none' };
-    if (scr.enabled === false || out.type === 'none') continue;
+    if (scr.enabled === false || out.type === 'none' || live.state.showScreens === false) continue;
     let bounds = null;
     if (out.type === 'display') {
       const d = displays.find((x) => x.id === out.displayId) || displays.find((x) => x.label && x.label === out.label);
@@ -375,11 +375,34 @@ const edits = {
   },
 };
 
+/** Runs one library edit, from this window or a mirrored one, and tells every window. */
+async function runEdit(name, args) {
+  if (!Object.prototype.hasOwnProperty.call(edits, name)) throw new Error(`Unknown edit ${name}`);
+  const r = await edits[name](args || {});
+  if (name === 'connect' || name === 'forgetRecent') { menu(); return r; }
+  if (name === 'discover' || name === 'bibleLookup') return r;
+  libraryChanged();
+  return r;
+}
+
+/** The snapshot a mirrored window gets: no PIN, no list of other computers. */
+function remoteSnapshot() {
+  const s = snapshot();
+  return { ...s, settings: { ...s.settings, remote: { ...s.settings.remote, pin: '' }, recent: [] } };
+}
+
 // ---- Remote
 
 async function startRemote() {
   if (!remote) {
-    remote = new RemoteServer({ lib, live, staticDir: path.join(ROOT, 'src', 'remote'), onCommand: (c) => live.run(c) });
+    remote = new RemoteServer({
+      lib, live, staticDir: path.join(ROOT, 'src', 'remote'), onCommand: (c) => live.run(c),
+      operator: {
+        dir: path.join(ROOT, 'src', 'renderer'), sharedDir: path.join(ROOT, 'src', 'shared'),
+        snapshot: remoteSnapshot, live: operatorLive, edit: runEdit,
+        mediaFile: (p) => { const r = lib.resolveMedia(p); return r && allowedMedia.has(path.resolve(r)) ? r : null; },
+      },
+    });
   }
   remote.lib = lib;
   remote.stop();
@@ -414,7 +437,9 @@ function openRemoteWindow(url, name) {
       <p>Check that Screens is open there, its web remote is on (Settings), both computers are on the same network, and Windows Firewall allows Screens PC.</p></body>`));
   });
   w.on('page-title-updated', (e) => { e.preventDefault(); });
-  w.loadURL(url + '/');
+  // A computer with the mirrored operator window shows exactly that; an older one, its web remote.
+  net.fetch(url + '/api/hello').then((r) => r.json()).catch(() => ({}))
+    .then((hello) => { if (!w.isDestroyed()) w.loadURL(url + (hello.operator ? '/operator/' : '/')); });
   w.on('closed', () => remoteWindows.delete(url));
   remoteWindows.set(url, w);
 }
@@ -425,7 +450,10 @@ function createOperator() {
   operator = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1100, minHeight: 680,
     title: 'Screens PC',
-    backgroundColor: '#0b1016',
+    backgroundColor: '#121212',
+    // On a Mac the top bar sits in the title bar, as in Churchfront Screens. On Windows the
+    // window keeps its menu bar (File, Connect, Edit, View).
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } } : {}),
     webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), contextIsolation: true, sandbox: true },
   });
   operator.loadFile(path.join(ROOT, 'src', 'renderer', 'operator.html'));
@@ -487,14 +515,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('live', () => operatorLive());
     ipcMain.handle('cmd', (_e, c) => live.run(c));
     ipcMain.handle('outline', (_e, id) => { const p = lib.presentations.get(id); return p ? presOutline(p) : null; });
-    ipcMain.handle('edit', async (_e, name, args) => {
-      if (!Object.prototype.hasOwnProperty.call(edits, name)) throw new Error(`Unknown edit ${name}`);
-      const r = await edits[name](args || {});
-      if (name === 'connect' || name === 'forgetRecent') { menu(); return r; }
-      if (name === 'discover') return r;
-      libraryChanged();
-      return r;
-    });
+    ipcMain.handle('edit', (_e, name, args) => runEdit(name, args));
     ipcMain.handle('frame', (e) => {
       const id = new URL(e.sender.getURL()).searchParams.get('screen');
       const scr = lib.show.screens.find((s) => s.id === id);
@@ -502,6 +523,9 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     live.on('change', sendFrames);
+    // The Outputs switch opens or closes every output window.
+    let outputsOn = live.state.showScreens;
+    live.on('change', () => { if (live.state.showScreens !== outputsOn) { outputsOn = live.state.showScreens; syncOutputs(); } });
     // The clock on stage screens.
     setInterval(() => { for (const scr of lib.show.screens) if (scr.role === 'stage') { const w = outputs.get(scr.id); if (w && !w.isDestroyed()) w.webContents.send('tick'); } }, 1000);
 
@@ -551,6 +575,12 @@ if (!app.requestSingleInstanceLock()) {
       await wait(800);
       fs.writeFileSync(path.join(dir, 'remote_mac.png'), (await rw.webContents.capturePage()).toPNG());
       rw.destroy();
+      // The whole operator window, mirrored, as Connect shows it on another computer.
+      const mw = new BrowserWindow({ width: 1440, height: 900, show: false, webPreferences: { partition: 'mirror-test' } });
+      await mw.loadURL((addr ? addr.url : `http://127.0.0.1:${remote.port}`) + '/operator/');
+      await wait(2500);
+      fs.writeFileSync(path.join(dir, 'mirror.png'), (await mw.webContents.capturePage()).toPNG());
+      mw.destroy();
     }
     if (process.env.SCREENS_SNAPSHOT_UPDATE) {
       updates.set({ status: 'available', latest: '0.2.0', notes: 'Connect button, updates' });

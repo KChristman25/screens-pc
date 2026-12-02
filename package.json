@@ -1,6 +1,6 @@
 {
   "name": "screens-pc",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Church presentation software for Windows, ported from Churchfront Screens",
   "main": "src/main/main.js",
   "scripts": {
@@ -21,6 +21,7 @@
     "productName": "Screens PC",
     "files": [
       "src/**/*",
+      "!src/renderer/brand/**",
       "package.json",
       "LICENSE",
       "NOTICE"
