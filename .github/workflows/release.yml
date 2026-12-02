@@ -1,6 +1,9 @@
-# Publishing a version: push a tag like v0.2.0 and this builds the Windows installer
-# (and a Mac copy) and puts them on a GitHub Release. Installed copies of Screens PC
-# check those releases and show an Update button.
+# Publishing a version: push a tag like v0.2.0. This makes one draft release, builds
+# the Windows installer and the Mac copy into it, then publishes it. Installed copies
+# of Screens PC check the latest release and show an Update button.
+#
+# The release is made first, in one place: when both builds made their own, each
+# version came out as two releases with the files split between them.
 name: Release
 
 on:
@@ -11,7 +14,15 @@ permissions:
   contents: write
 
 jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   windows:
+    needs: draft
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -24,8 +35,10 @@ jobs:
       - run: npx electron-builder --win --x64 --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EP_DRAFT: "true"
 
   mac:
+    needs: draft
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -37,4 +50,13 @@ jobs:
       - run: npx electron-builder --mac zip --arm64 --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EP_DRAFT: "true"
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+  publish:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

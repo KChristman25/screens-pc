@@ -68,7 +68,7 @@
         "provider": "github",
         "owner": "KChristman25",
         "repo": "screens-pc",
-        "releaseType": "release"
+        "releaseType": "draft"
       }
     ]
   },
