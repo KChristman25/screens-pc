@@ -15,7 +15,6 @@ let view = { playlistID: null, itemID: null, presID: null, kind: 'all', search: 
 const presByID = () => new Map(snap.presentations.map((p) => [p.id, p]));
 
 const KINDS = [['all', 'All'], ['song', 'Songs'], ['message', 'Messages'], ['scripture', 'Scripture'], ['announcement', 'Announcements'], ['other', 'Other']];
-const KIND_ICON = { song: '♪', message: '✎', scripture: '✝', announcement: '✱', other: '▭' };
 
 // ---- Small helpers
 
@@ -115,18 +114,19 @@ function menu(x, y, entries) {
 }
 document.addEventListener('mousedown', (e) => { if (!$('#menu').contains(e.target)) $('#menu').hidden = true; });
 
-// ---- Sidebar
+// ---- Sidebar: Service, Library and Looks tabs (as Churchfront Screens' sidebar)
 
-function renderServices() {
-  const ul = $('#services');
-  ul.innerHTML = '';
-  for (const pl of snap.show.playlists) {
-    const li = h('li', { class: pl.id === view.playlistID ? 'sel' : '' }, h('span', { class: 'k', text: '☰' }), h('span', { class: 'name', text: pl.name }));
-    li.onclick = () => { view.playlistID = pl.id; view.itemID = null; view.presID = null; render(); };
-    li.oncontextmenu = (e) => { e.preventDefault(); serviceMenu(pl, e.clientX, e.clientY); };
-    ul.append(li);
-  }
-  if (!snap.show.playlists.length) ul.append(h('li', { class: 'missing', text: 'No services yet' }));
+const kindIcon = (k) => ScreensIcons.icon(['song', 'message', 'scripture', 'announcement'].includes(k) ? (k === 'announcement' ? 'announcements' : k) : 'other', 14);
+const kindName = (k) => ({ song: 'Song', message: 'Message', scripture: 'Scripture', announcement: 'Announcement' }[k] || 'Slides');
+
+function setSideTab(t) { ui.sideTab = t; saveUI(); renderSideTabs(); renderSlides(); }
+for (const b of document.querySelectorAll('#sideTabs button')) b.onclick = () => setSideTab(b.dataset.tab);
+function renderSideTabs() {
+  const t = ui.sideTab || 'service';
+  for (const b of document.querySelectorAll('#sideTabs button')) b.classList.toggle('on', b.dataset.tab === t);
+  $('#tabService').hidden = t !== 'service';
+  $('#tabLibrary').hidden = t !== 'library';
+  $('#tabLooks').hidden = t !== 'looks';
 }
 
 function serviceMenu(pl, x, y) {
@@ -144,7 +144,7 @@ function serviceMenu(pl, x, y) {
 function renderKinds() {
   const d = $('#kinds');
   d.innerHTML = '';
-  for (const [k, label] of KINDS) d.append(h('button', { class: view.kind === k ? 'sel' : '', text: label, onclick: () => { view.kind = k; renderLibrary(); renderKinds(); } }));
+  for (const [k, label] of KINDS) d.append(h('button', { class: view.kind === k ? 'on' : '', text: label, onclick: () => { view.kind = k; renderLibrary(); renderKinds(); } }));
 }
 
 function renderLibrary() {
@@ -157,10 +157,10 @@ function renderLibrary() {
     .sort((a, b) => a.name.localeCompare(b.name));
   for (const p of list) {
     const li = h('li', {
-      class: [p.id === view.presID && !view.playlistID ? 'sel' : '', livePos && livePos.presID === p.id ? 'livenow' : ''].join(' '),
+      class: ['item', p.id === view.libPresID ? 'sel' : '', livePos && !livePos.slideCleared && livePos.presID === p.id ? 'livenow' : ''].join(' '),
       draggable: 'true',
-    }, h('span', { class: 'k', text: KIND_ICON[p.kind] || '▭' }), h('span', { class: 'name', text: p.name }));
-    li.onclick = () => { view.playlistID = null; view.itemID = null; view.presID = p.id; render(); };
+    }, kindIcon(p.kind), h('span', { class: 'name', text: p.name }));
+    li.onclick = () => { view.libPresID = p.id; view.presID = p.id; renderLibrary(); renderSlides(); };
     li.ondragstart = (e) => { e.dataTransfer.setData('text/x-pres', p.id); e.dataTransfer.effectAllowed = 'copy'; };
     li.oncontextmenu = (e) => { e.preventDefault(); itemMenu(p, e.clientX, e.clientY); };
     ul.append(li);
@@ -168,30 +168,66 @@ function renderLibrary() {
   if (!list.length) ul.append(h('li', { class: 'missing', text: q ? 'Nothing matches' : 'Nothing here yet' }));
 }
 
-// ---- Service column
+function renderLooksTab() {
+  const ul = $('#looksList');
+  ul.innerHTML = '';
+  for (const l of snap.show.looks) {
+    const li = h('li', { class: 'item' + (l.id === snap.show.lookID ? ' sel' : '') }, ScreensIcons.icon('displays', 14), h('span', { class: 'name', text: l.name }),
+      l.id === snap.show.lookID ? h('span', { class: 'tag', text: 'NOW' }) : null);
+    li.onclick = () => cmd({ type: 'look', lookID: l.id });
+    ul.append(li);
+  }
+  if (!snap.show.looks.length) ul.append(h('li', { class: 'missing', text: 'No looks in this library' }));
+}
+
+// ---- The service, in the sidebar
 
 function currentPlaylist() { return snap.show.playlists.find((p) => p.id === view.playlistID) || null; }
 
-function renderService() {
+function renderServiceHead() {
   const pl = currentPlaylist();
-  $('#serviceCol').hidden = !pl || ui.serviceOff;
-  if (!pl) return;
-  $('#serviceName').textContent = pl.name;
+  const d = pl && pl.date ? new Date(pl.date) : null;
+  const today = d && d.toDateString() === new Date().toDateString();
+  $('#serviceName').textContent = !pl ? 'No service' : d ? d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : pl.name;
+  $('#serviceSub').textContent = !pl ? 'Make one with + Service' : d ? pl.name + (today ? ' · today' : '') : `${(pl.items || []).filter((i) => enumCase(i.kind).name !== 'header').length} items`;
+  const i = snap.show.playlists.indexOf(pl);
+  $('#svcPrev').disabled = i <= 0;
+  $('#svcNext').disabled = i < 0 || i >= snap.show.playlists.length - 1;
+}
+const goService = (step) => {
+  const list = snap.show.playlists, i = list.indexOf(currentPlaylist());
+  const pl = list[i + step];
+  if (pl) { view.playlistID = pl.id; view.itemID = null; render(); }
+};
+$('#svcPrev').onclick = () => goService(-1);
+$('#svcNext').onclick = () => goService(1);
+$('#svcPick').onclick = (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  menu(r.left, r.bottom + 4, snap.show.playlists.map((pl) => ({ label: (pl.id === view.playlistID ? '✓ ' : '   ') + pl.name, run: () => { view.playlistID = pl.id; view.itemID = null; render(); } })));
+};
+
+function renderService() {
+  renderServiceHead();
+  const pl = currentPlaylist();
   const ul = $('#serviceItems');
   ul.innerHTML = '';
+  if (!pl) return;
   const pres = presByID();
   (pl.items || []).forEach((it, i) => {
     const c = enumCase(it.kind);
     let li;
     if (c.name === 'header') {
-      li = h('li', { class: 'header' }, h('span', { class: 'name', text: c.value || '' }));
+      li = h('li', { class: 'header' }, h('span', { class: 'dot' }), h('span', { class: 'name', text: c.value || '' }));
     } else if (c.name === 'presentation') {
       const p = pres.get(c.value);
-      li = h('li', { class: [p ? '' : 'missing', it.id === view.itemID ? 'sel' : '', livePos && livePos.itemID === it.id ? 'livenow' : ''].join(' ') },
-        h('span', { class: 'k', text: p ? KIND_ICON[p.kind] || '▭' : '?' }), h('span', { class: 'name', text: p ? p.name : 'Missing from library' }));
-      li.onclick = () => { view.itemID = it.id; view.presID = p ? p.id : null; render(); };
+      const isLive = livePos && !livePos.slideCleared && livePos.itemID === it.id;
+      li = h('li', { class: ['item', p ? '' : 'missing', it.id === view.itemID ? 'sel' : '', isLive ? 'livenow' : ''].join(' ') },
+        p ? kindIcon(p.kind) : ScreensIcons.icon('other', 14), h('span', { class: 'name', text: p ? p.name : 'Missing from library' }));
+      li.onclick = () => { view.itemID = it.id; view.presID = p ? p.id : null; renderService(); renderInspector(); scrollToItem(it.id); };
     } else {
-      li = h('li', { class: 'missing' }, h('span', { class: 'k', text: '•' }), h('span', { class: 'name', text: c.name === 'media' ? (c.value.path || '').split(/[\\/]/).pop() : (c.value || c.name) }));
+      li = h('li', { class: 'item' + (it.id === view.itemID ? ' sel' : '') }, ScreensIcons.icon('media', 14),
+        h('span', { class: 'name', text: c.name === 'media' ? (c.value.path || '').split(/[\\/]/).pop() : (c.value || c.name) }));
+      li.onclick = () => { view.itemID = it.id; renderService(); scrollToItem(it.id); };
     }
     li.draggable = true;
     li.ondragstart = (e) => { e.dataTransfer.setData('text/x-item', it.id); e.dataTransfer.effectAllowed = 'move'; };
@@ -200,6 +236,7 @@ function renderService() {
     li.ondrop = (e) => { e.preventDefault(); e.stopPropagation(); li.classList.remove('drop'); dropOnService(e, i); };
     li.oncontextmenu = (e) => {
       e.preventDefault();
+      if (ui.mode === 'show') return;
       menu(e.clientX, e.clientY, [
         { label: 'Move up', run: () => edit('moveInPlaylist', { playlistID: pl.id, itemID: it.id, to: i - 1 }) },
         { label: 'Move down', run: () => edit('moveInPlaylist', { playlistID: pl.id, itemID: it.id, to: i + 1 }) },
@@ -212,7 +249,7 @@ function renderService() {
     };
     ul.append(li);
   });
-  if (!(pl.items || []).length) ul.append(h('li', { class: 'missing', text: 'Drag songs and slides here from the library' }));
+  if (!(pl.items || []).length) ul.append(h('li', { class: 'missing', text: 'Add songs and slides from the Library tab (right-click one, or drag it onto the slides).' }));
 }
 
 function dropOnService(e, index) {
@@ -226,57 +263,176 @@ function dropOnService(e, index) {
 $('#serviceItems').ondragover = (e) => e.preventDefault();
 $('#serviceItems').ondrop = (e) => { e.preventDefault(); dropOnService(e, (currentPlaylist() || { items: [] }).items.length); };
 
-// ---- Slides
+// ---- Slides: the whole service in one scroll, each item under its own header
 
 function currentPres() { return view.presID ? presByID().get(view.presID) : null; }
+const showingLibrary = () => ui.sideTab === 'library' && view.libPresID && presByID().has(view.libPresID);
 
-function renderItemBar() {
-  const p = currentPres();
-  $('#itemBar').hidden = !p;
-  $('#empty').hidden = !!p;
-  if (!p) return;
-  $('#itemName').textContent = p.name;
-  $('#itemKind').textContent = (KINDS.find((k) => k[0] === p.kind) || [0, 'Other'])[1].replace(/s$/, '');
-  const ts = $('#itemTheme');
-  ts.innerHTML = '';
-  ts.append(h('option', { value: '', text: `Default (${(themeFor({ kind: p.kind }) || {}).name || 'none'})` }));
-  for (const t of snap.show.themes) ts.append(h('option', { value: t.id, text: t.name }));
-  ts.value = p.themeID || '';
-  const as = $('#itemArr');
-  as.innerHTML = '';
-  $('#arrWrap').hidden = !(p.arrangements || []).length;
-  as.append(h('option', { value: '', text: 'As written' }));
-  for (const a of p.arrangements || []) as.append(h('option', { value: a.id, text: a.name }));
-  as.value = p.arrangementID || '';
-  $('#addToService').hidden = !!view.playlistID;
+function renderSlides() {
+  const area = $('#slideArea');
+  const keep = area.scrollTop;
+  area.innerHTML = '';
+  area.style.setProperty('--tile', (ui.zoom || 300) + 'px');
+  const pres = presByID();
+  if (showingLibrary()) {
+    area.append(itemBlock(pres.get(view.libPresID), null));
+  } else {
+    const pl = currentPlaylist();
+    for (const it of (pl && pl.items) || []) {
+      const c = enumCase(it.kind);
+      if (c.name === 'header') area.append(h('div', { class: 'section', text: c.value || '' }));
+      else if (c.name === 'presentation' && pres.get(c.value)) area.append(itemBlock(pres.get(c.value), it));
+      else if (c.name === 'media') area.append(mediaBlock(c.value, it));
+    }
+  }
+  $('#empty').hidden = !!area.children.length;
+  area.scrollTop = keep;
+  markLive();
+}
+$('#slideArea').ondragover = (e) => { if (currentPlaylist() && !showingLibrary()) e.preventDefault(); };
+$('#slideArea').ondrop = (e) => { e.preventDefault(); dropOnService(e, (currentPlaylist() || { items: [] }).items.length); };
+
+function scrollToItem(itemID) {
+  const el = $('#slideArea').querySelector(`[data-item="${CSS.escape(itemID)}"]`);
+  if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
-function renderGrid() {
-  const grid = $('#grid');
-  grid.innerHTML = '';
-  const p = currentPres();
-  if (!p) return;
+function itemBlock(p, it) {
+  const block = h('div', { class: 'block', 'data-item': it ? it.id : '', 'data-pres': p.id });
+  const opts = h('button', { class: 'opt edit-only', title: 'Theme, order and more' }, ScreensIcons.icon('options', 13), ScreensIcons.icon('chevron', 9));
+  opts.onclick = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    menu(r.left, r.bottom + 4, [
+      ...snap.show.themes.map((t) => ({ label: `${(p.themeID || '') === t.id ? '✓' : '   '} Theme: ${t.name || 'Theme'}`, run: () => edit('updatePresentation', { id: p.id, themeID: t.id }) })),
+      { label: `${p.themeID ? '   ' : '✓'} Theme: the kind's own`, run: () => edit('updatePresentation', { id: p.id, themeID: null }) },
+      ...((p.arrangements || []).length ? [{ label: `${p.arrangementID ? '   ' : '✓'} Order: as written`, run: () => edit('updatePresentation', { id: p.id, arrangementID: null }) },
+        ...p.arrangements.map((a) => ({ label: `${p.arrangementID === a.id ? '✓' : '   '} Order: ${a.name}`, run: () => edit('updatePresentation', { id: p.id, arrangementID: a.id }) }))] : []),
+      { label: 'Rename…', run: async () => { const n = await ask('Rename', p.name, 'Rename'); if (n) edit('updatePresentation', { id: p.id, name: n }); } },
+      { label: p.loops ? 'Stop looping' : 'Loop (back to the first slide)', run: () => edit('updatePresentation', { id: p.id, loops: !p.loops }) },
+      ...(it ? [] : snap.show.playlists.map((pl) => ({ label: `Add to ${pl.name}`, run: () => edit('addToPlaylist', { playlistID: pl.id, presID: p.id }).then(() => toast(`Added to ${pl.name}`)) }))),
+    ]);
+  };
+  block.append(h('div', { class: 'itemhead' },
+    h('div', {}, h('div', { class: 'eyebrow', text: kindName(p.kind) }), h('div', { class: 'title', text: p.name })),
+    h('span', { class: 'spacer' }),
+    opts,
+    h('button', { class: 'plus edit-only', title: 'Add slides (type or paste words)', onclick: () => editor(p) }, ScreensIcons.icon('plus', 13)),
+    h('button', { class: 'editbtn edit-only', text: 'EDIT', onclick: () => editor(p) })));
+  const grid = h('div', { class: 'grid' });
   const theme = themeFor(p);
   const order = ordered(p);
-  const counts = {};
   for (const ps of order) {
-    const n = (counts[ps.group.id] = (counts[ps.group.id] || 0) + 1);
-    const isLive = livePos && !livePos.slideCleared && livePos.presID === p.id && livePos.index === ps.index;
-    const thumb = h('div', { class: 'thumb' });
-    const badges = h('div', { class: 'badges' },
-      ps.slide.media ? h('span', { text: ps.slide.media.kind === 'video' ? 'Video' : 'Picture' }) : null,
-      ps.slide.notes ? h('span', { text: 'Notes' }) : null,
-      ps.slide.autoAdvance ? h('span', { text: ps.slide.autoAdvance + 's' }) : null);
     const c = ps.group.color || { r: .55, g: .58, b: .61 };
-    const tile = h('div', { class: ['tile', isLive ? 'live' : '', ps.slide.enabled === false ? 'off' : ''].join(' ') },
-      thumb, badges,
-      h('div', { class: 'cap', style: { background: R.css(c) } }, h('span', { text: ps.slide.label || ps.group.name }), h('span', { class: 'n', text: String(n) })));
-    tile.onclick = () => cmd({ type: 'go', presID: p.id, index: ps.index, playlistID: view.playlistID, itemID: view.itemID });
-    tile.oncontextmenu = (e) => { e.preventDefault(); slideMenu(p, ps, e.clientX, e.clientY); };
+    const thumb = h('div', { class: 'thumb' });
+    const tile = h('div', { class: 'tile' + (ps.slide.enabled === false ? ' off' : ''), 'data-pres': p.id, 'data-index': ps.index, 'data-item': it ? it.id : '' },
+      h('div', { class: 'frame' }, thumb, h('div', { class: 'bar', style: { background: R.css(c) } }),
+        h('div', { class: 'badges' },
+          ps.slide.autoAdvance ? h('span', { title: `Moves on by itself after ${ps.slide.autoAdvance} s` }, ScreensIcons.icon('clock', 12)) : null,
+          ps.slide.media ? h('span', { title: ps.slide.media.kind === 'video' ? 'Video' : 'Picture' }, ScreensIcons.icon('photo', 12)) : null,
+          ps.slide.notes ? h('span', { title: 'Has stage notes' }, ScreensIcons.icon('message', 12)) : null)),
+      h('div', { class: 'cap' }, h('span', { class: 'n', text: String(ps.index + 1) }), h('span', { class: 'gdot', style: { background: R.css(c) } }),
+        h('span', { class: 'lbl', text: ps.slide.label || ps.group.name })));
+    tile.onclick = () => {
+      view.presID = p.id; view.slideSel = { presID: p.id, index: ps.index };
+      if (it) view.itemID = it.id;
+      cmd({ type: 'go', presID: p.id, index: ps.index, playlistID: it ? view.playlistID : null, itemID: it ? it.id : null });
+      renderInspector();
+    };
+    tile.oncontextmenu = (e) => { e.preventDefault(); if (ui.mode !== 'show') slideMenu(p, ps, e.clientX, e.clientY); };
     grid.append(tile);
     R.thumbnail(thumb, ps.slide, theme);
   }
-  if (!order.length) grid.append(h('div', { class: 'empty', text: 'No slides yet. Use "Edit words" to add some.' }));
+  if (!order.length) grid.append(h('div', { class: 'empty small', text: 'No slides yet. Click EDIT to type or paste the words.' }));
+  block.append(grid);
+  return block;
+}
+
+function mediaBlock(m, it) {
+  const name = (m.path || '').split(/[\\/]/).pop();
+  const thumb = h('div', { class: 'thumb' });
+  const tile = h('div', { class: 'tile', 'data-item': it.id, 'data-media': m.path || '' },
+    h('div', { class: 'frame' }, thumb), h('div', { class: 'cap' }, h('span', { class: 'lbl', text: name })));
+  tile.onclick = () => cmd({ type: 'media', media: m });
+  const c = R.canvas(thumb, '#000'); const box = R.mediaBox(m, null, { muted: true }); if (box) c.append(box);
+  return h('div', { class: 'block', 'data-item': it.id },
+    h('div', { class: 'itemhead' }, h('div', {}, h('div', { class: 'eyebrow', text: 'Media' }), h('div', { class: 'title', text: name }))),
+    h('div', { class: 'grid' }, tile));
+}
+
+function markLive() {
+  if (!livePos) return;
+  for (const t of document.querySelectorAll('#slideArea .tile')) {
+    const on = !livePos.slideCleared && t.dataset.pres === livePos.presID && Number(t.dataset.index) === livePos.index
+      && (!t.dataset.item || !livePos.itemID || t.dataset.item === livePos.itemID);
+    const media = t.dataset.media && livePos.media && livePos.media.path === t.dataset.media;
+    t.classList.toggle('live', !!(on || media));
+  }
+}
+
+// ---- Transitions: the top bar (Edit) and the bottom strip
+
+function renderTransitions() {
+  const tb = $('#transitionBar');
+  tb.innerHTML = '';
+  const one = (title, layer, t) => {
+    t = t || { kind: 'dissolve', duration: layer === 'slide' ? 0.4 : 0.6 };
+    const fades = t.kind !== 'cut';
+    const set = (patch) => edit('setTransition', { layer, ...t, ...patch });
+    const box = h('input', { class: 'mono secs', value: Number(t.duration).toFixed(1) });
+    box.onchange = () => { const v = parseFloat(box.value); if (v > 0) set({ duration: Math.min(10, Math.max(0.1, v)) }); };
+    const fader = h('input', { type: 'range', min: '0.1', max: '3', step: '0.1', value: String(Math.min(3, t.duration)) });
+    fader.disabled = !fades;
+    fader.oninput = () => { box.value = Number(fader.value).toFixed(1); };
+    fader.onchange = () => set({ duration: Number(fader.value) });
+    return h('div', { class: 'tlayer' }, h('span', { class: 'tt', text: title }),
+      h('div', { class: 'seg' },
+        h('button', { class: !fades ? 'on' : '', text: 'Cut', onclick: () => set({ kind: 'cut' }) }),
+        h('button', { class: fades ? 'on' : '', text: 'Fade', onclick: () => set({ kind: 'dissolve' }) })),
+      fader, box, h('span', { class: 'dim', text: 's' }));
+  };
+  tb.append(one('Words', 'slide', snap.show.slideTransition), h('span', { class: 'vline' }), one('Media', 'media', snap.show.mediaTransition));
+  const label = (t, d) => (t && t.kind === 'cut' ? 'Cut' : `Dissolve ${Number((t && t.duration) ?? d).toFixed(1)} s`);
+  $('#bbWords').textContent = label(snap.show.slideTransition, 0.4);
+  $('#bbMedia').textContent = label(snap.show.mediaTransition, 0.6);
+}
+$('#zoom').oninput = (e) => { ui.zoom = Number(e.target.value); saveUI(); $('#slideArea').style.setProperty('--tile', ui.zoom + 'px'); };
+
+// ---- Inspector: Slide and Tools
+
+function setInspTab(t) { ui.inspTab = t; saveUI(); renderInspTabs(); }
+for (const b of document.querySelectorAll('#inspTabs button')) b.onclick = () => setInspTab(b.dataset.tab);
+function renderInspTabs() {
+  const t = ui.inspTab || 'slide';
+  for (const b of document.querySelectorAll('#inspTabs button')) b.classList.toggle('on', b.dataset.tab === t);
+  $('#inspSlide').hidden = t !== 'slide';
+  $('#inspTools').hidden = t !== 'tools';
+}
+
+function renderInspector() {
+  const box = $('#inspSlide');
+  box.innerHTML = '';
+  const sel = view.slideSel;
+  const p = sel && presByID().get(sel.presID);
+  const ps = p && ordered(p)[sel.index];
+  if (!ps) { box.append(h('div', { class: 'note', text: 'Open a song or presentation and click a slide to see what it does.' })); return; }
+  const thumb = h('div', { class: 'preview' });
+  box.append(
+    h('div', { class: 'eyebrow', text: `${kindName(p.kind)} · ${ps.group.name} · ${ps.index + 1} of ${ordered(p).length}` }),
+    h('div', { class: 'title', text: p.name }),
+    thumb,
+    h('h3', { text: 'Words' }),
+    h('div', { class: 'nexttext', text: slideText(ps.slide) || '(no words)' }),
+    h('h3', { text: 'What it does' }),
+    h('ul', { class: 'does' },
+      h('li', { text: 'Shows on the slide layer of every screen the look puts it on' }),
+      ps.slide.media ? h('li', { text: `Puts its ${ps.slide.media.kind === 'video' ? 'video' : 'picture'} on the media layer` }) : null,
+      ps.slide.autoAdvance ? h('li', { text: `Moves on by itself after ${ps.slide.autoAdvance} s` }) : null,
+      ps.slide.enabled === false ? h('li', { text: 'Turned off: Next skips it' }) : null));
+  const notes = h('textarea', { rows: '3', placeholder: 'Shown on stage displays', disabled: ui.mode === 'show' });
+  notes.value = ps.slide.notes || '';
+  notes.onchange = () => edit('setSlideNotes', { id: p.id, slideID: ps.slide.id, notes: notes.value });
+  box.append(h('h3', { text: 'Stage notes' }), notes);
+  R.thumbnail(thumb, ps.slide, themeFor(p));
 }
 
 function slideMenu(p, ps, x, y) {
@@ -568,18 +724,15 @@ function renderLive(data) {
   $('#nextText').textContent = livePos.nextText || '';
   renderTopState();
   renderMonitors(f);
-  // Live markers in the lists and grid.
-  document.querySelectorAll('.tile.live').forEach((t) => t.classList.remove('live'));
-  if (!livePos.slideCleared && livePos.presID === view.presID) {
-    const tile = $('#grid').children[livePos.index];
-    if (tile) { tile.classList.add('live'); tile.scrollIntoView({ block: 'nearest' }); }
-  }
+  markLive();
   renderServiceMarkers();
 }
 function renderServiceMarkers() {
-  // Cheap: redraw the lists, which mark the live item.
-  if (currentPlaylist()) renderService();
-  renderLibrary();
+  // Redraw the lists, which mark the live item, only when the live item changes.
+  const key = [livePos.slideCleared, livePos.presID, livePos.itemID].join('|');
+  if (key === renderServiceMarkers.last) return;
+  renderServiceMarkers.last = key;
+  renderService(); renderLibrary();
 }
 
 function renderRemoteBadge(st) {
@@ -612,11 +765,11 @@ for (const b of document.querySelectorAll('#modeSwitch button')) b.onclick = () 
 function applyPanes() {
   document.body.classList.toggle('monitors-off', !!ui.monitorsOff);
   $('#paneService').classList.toggle('on', !ui.serviceOff);
+  document.body.classList.toggle('side-off', !!ui.serviceOff);
   $('#paneService').title = (ui.serviceOff ? 'Show' : 'Hide') + ' the service (' + (isMac ? 'Command Option 1' : 'Ctrl+Alt+1') + ')';
   const mb = $('#monitorsBtn');
   mb.replaceChildren(ScreensIcons.icon(ui.monitorsOff ? 'monitorsOff' : 'monitors', 13));
   mb.title = (ui.monitorsOff ? 'Show' : 'Hide') + ' the Program and Next monitors (' + (isMac ? 'Command Option P' : 'Ctrl+Alt+P') + ')';
-  if (snap) renderService();
 }
 $('#paneService').onclick = () => { ui.serviceOff = !ui.serviceOff; saveUI(); applyPanes(); };
 $('#monitorsBtn').onclick = () => { ui.monitorsOff = !ui.monitorsOff; saveUI(); applyPanes(); };
@@ -722,20 +875,10 @@ $('#stageMsg').onkeydown = (e) => { if (e.key === 'Enter') $('#stageSend').click
 $('#stageClear').onclick = () => { $('#stageMsg').value = ''; cmd({ type: 'stageMessage', text: '' }); };
 $('#settingsBtn').onclick = () => (ui.mode === 'setup' ? null : settingsDialog());
 $('#remoteBadge').onclick = () => setMode('setup');
-$('#newService').onclick = async () => { const n = await ask('New service', 'Sunday', 'Create'); if (n) { const r = await edit('createPlaylist', { name: n }); view.playlistID = r.id; view.itemID = null; view.presID = null; render(); } };
+$('#newService').onclick = async () => { const n = await ask('New service', 'Sunday', 'Create'); if (n) { const r = await edit('createPlaylist', { name: n }); view.playlistID = r.id; view.itemID = null; view.presID = null; setSideTab('service'); render(); } };
 $('#newItem').onclick = () => editor(null, view.playlistID);
 $('#bibleBtn').onclick = bibleDialog;
 $('#search').oninput = (e) => { view.search = e.target.value; renderLibrary(); };
-$('#editWords').onclick = () => { const p = currentPres(); if (p) editor(p); };
-$('#itemTheme').onchange = (e) => edit('updatePresentation', { id: view.presID, themeID: e.target.value || null });
-$('#itemArr').onchange = (e) => edit('updatePresentation', { id: view.presID, arrangementID: e.target.value || null });
-$('#itemMore').onclick = (e) => { const p = currentPres(); if (p) itemMenu(p, e.clientX, e.clientY); };
-$('#addToService').onclick = (e) => {
-  const p = currentPres();
-  if (!p) return;
-  if (!snap.show.playlists.length) return toast('Make a service first (the + next to Services).', true);
-  menu(e.clientX, e.clientY, snap.show.playlists.map((pl) => ({ label: pl.name, run: () => edit('addToPlaylist', { playlistID: pl.id, presID: p.id }).then(() => toast(`Added to ${pl.name}`)) })));
-};
 $('#serviceMenu').onclick = (e) => { const pl = currentPlaylist(); if (pl) serviceMenu(pl, e.clientX, e.clientY); };
 $('#addHeader').onclick = async () => { const pl = currentPlaylist(); const n = pl && await ask('Header', 'Worship', 'Add'); if (n) edit('addToPlaylist', { playlistID: pl.id, header: n }); };
 
@@ -768,7 +911,8 @@ function render() {
   // Drop selections that point at things no longer there.
   if (view.playlistID && !currentPlaylist()) { view.playlistID = null; view.itemID = null; }
   if (view.presID && !currentPres()) view.presID = null;
-  renderServices(); renderKinds(); renderLibrary(); renderService(); renderItemBar(); renderGrid(); renderLooks();
+  renderSideTabs(); renderInspTabs(); renderKinds(); renderLibrary(); renderService(); renderLooksTab(); renderSlides(); renderTransitions(); renderLooks(); renderInspector();
+  $('#zoom').value = String(ui.zoom || 300);
   if (livePos && lastFrame) renderLive({ position: livePos, preview: lastFrame });
 }
 let lastFrame = null;

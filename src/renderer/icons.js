@@ -21,6 +21,17 @@
     settings: '<path d="M2 4h12M2 8h12M2 12h12"/><circle cx="5" cy="4" r="1.5" fill="var(--chrome)"/><circle cx="11" cy="8" r="1.5" fill="var(--chrome)"/><circle cx="7" cy="12" r="1.5" fill="var(--chrome)"/>',
     customize: '<rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/><path d="M2 3.5h12M2 6.5h12"/><circle cx="6" cy="3.5" r="1.2" fill="var(--chrome)"/><circle cx="10" cy="6.5" r="1.2" fill="var(--chrome)"/>',
     connect: '<rect x="1.5" y="3" width="7" height="5.5" rx=".8"/><rect x="7.5" y="7.5" width="7" height="5.5" rx=".8"/><path d="M4 11.5h2M12 4.5v1.5"/>',
+    clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>',
+    sidebar: '<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M6 2.5v11M3 5h1.5M3 7h1.5"/>',
+    transitions: '<rect x="1.5" y="3.5" width="8" height="7" rx="1"/><path d="M11.5 5.5h2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-.5"/>',
+    gridSmall: '<rect x="2" y="2" width="5" height="5" rx=".8"/><rect x="9" y="2" width="5" height="5" rx=".8"/><rect x="2" y="9" width="5" height="5" rx=".8"/><rect x="9" y="9" width="5" height="5" rx=".8"/>',
+    gridLarge: '<rect x="1.5" y="1.5" width="13" height="13" rx="1"/><path d="M8 1.5v13M1.5 8h13"/>',
+    song: '<path d="M6 12.5V3.5l6-1.5v2.5L6 6"/><ellipse cx="4.3" cy="12.5" rx="1.8" ry="1.4"/>',
+    message: '<rect x="3" y="1.5" width="10" height="13" rx="1"/><path d="M5.5 5h5M5.5 7.5h5M5.5 10h3"/>',
+    scripture: '<path d="M8 3.5c-1.5-1-3.5-1.3-5.5-1v10c2-.3 4 0 5.5 1 1.5-1 3.5-1.3 5.5-1v-10c-2-.3-4 0-5.5 1z"/><path d="M8 3.5v10"/>',
+    other: '<rect x="1.5" y="3.5" width="13" height="9" rx="1"/>',
+    plus: '<path d="M8 3v10M3 8h10" stroke-width="1.5"/>',
+    options: '<path d="M2 5h12M2 11h12"/><circle cx="6" cy="5" r="1.6" fill="var(--panel)"/><circle cx="10" cy="11" r="1.6" fill="var(--panel)"/>',
     chevron: '<path d="M4.5 6.5L8 10l3.5-3.5" stroke-width="2"/>',
   };
   function icon(name, size = 14) {

@@ -65,6 +65,9 @@ function stageLayoutFor(scr) {
   return lib.show.stageLayouts.find((l) => l.id === id) || lib.show.stageLayouts[0] || L.defaultShow().stageLayouts[0];
 }
 
+/** A layer's transition in seconds: a cut is 0. */
+const secs = (t, fallback) => (t && t.kind === 'cut' ? 0 : (t && t.duration) ?? fallback);
+
 /** Everything one screen draws right now. */
 function frameFor(scr) {
   const pos = live.position();
@@ -73,8 +76,8 @@ function frameFor(scr) {
   const theme = (look.themeID && lib.theme(look.themeID)) || lib.themeFor(pres);
   const base = {
     screen: { id: scr.id, name: scr.name, role: scr.role },
-    transition: (lib.show.slideTransition && lib.show.slideTransition.duration) ?? 0.4,
-    mediaTransition: (lib.show.mediaTransition && lib.show.mediaTransition.duration) ?? 0.6,
+    transition: secs(lib.show.slideTransition, 0.4),
+    mediaTransition: secs(lib.show.mediaTransition, 0.6),
     rev: live.rev,
   };
   if (scr.role === 'stage') {
@@ -285,6 +288,17 @@ const edits = {
     lib.savePresentation(p);
     if (playlistID) edits.addToPlaylist({ playlistID, presID: p.id });
     return { id: p.id };
+  },
+  /** Words or media: Cut or Fade, and how long. Other fields (a push's direction) are kept. */
+  setTransition({ layer, kind, duration }) {
+    const key = layer === 'media' ? 'mediaTransition' : 'slideTransition';
+    const t = { kind: 'dissolve', direction: 'left', duration: layer === 'media' ? 0.6 : 0.4, ...(lib.show[key] || {}) };
+    if (kind === 'cut' || kind === 'dissolve') t.kind = kind;
+    const d = Number(duration);
+    if (d > 0) t.duration = Math.min(10, Math.max(0.1, Math.round(d * 10) / 10));
+    lib.show[key] = t;
+    lib.saveShow();
+    return {};
   },
   setOutput({ screenID, output }) {
     settings.outputs[screenID] = output;

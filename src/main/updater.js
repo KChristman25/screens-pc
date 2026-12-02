@@ -5,10 +5,19 @@
 // Update button; clicking it downloads the new version and restarts into it.
 // The library and this computer's settings are not touched by an update.
 //
-// On Windows the update installs itself. A Mac copy is not code signed, and macOS
-// only lets signed apps replace themselves, so there the button opens the download page.
+// On Windows electron-updater installs it. A Mac copy is not signed with an Apple certificate,
+// and electron-updater's Mac installer refuses unsigned apps, so on a Mac this file does it
+// itself: download the zip, check it against the release's checksum, unpack it, then a small
+// script waits for the app to close, swaps the new app in place of the old one and opens it.
+// Only if the app can't replace itself (run straight from Downloads, or a folder it can't
+// write to) does the button open the download page instead.
 
-const { app, shell } = require('electron');
+const { app, shell, net } = require('electron');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { execFile, spawn } = require('child_process');
 
 const EVERY = 5 * 60 * 1000;
 const SOONEST = 60 * 1000;   // a focus check never comes sooner than this after the last one
@@ -36,6 +45,7 @@ class Updates {
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.on('update-available', (info) => {
+      this.info = info;
       this.releasePage = releaseURL(autoUpdater, info.version);
       this.set({ status: 'available', latest: info.version, notes: plainNotes(info.releaseNotes) });
     });
@@ -60,13 +70,10 @@ class Updates {
     this.updater.checkForUpdates().catch(() => {});
   }
 
-  /** The Update button: download and restart on Windows, the download page on a Mac. */
+  /** The Update button: download the new version, close, and open again as the new version. */
   async install() {
     if (!this.updater) return { ok: false };
-    if (process.platform === 'darwin') {
-      if (this.releasePage) shell.openExternal(this.releasePage);
-      return { ok: true, opened: true };
-    }
+    if (process.platform === 'darwin') return this.installMac();
     if (this.state.status === 'ready') { this.updater.quitAndInstall(false, true); return { ok: true }; }
     this.set({ status: 'downloading', percent: 0 });
     try {
@@ -78,6 +85,92 @@ class Updates {
     }
     return { ok: true };
   }
+}
+
+Updates.prototype.installMac = async function () {
+  const bundle = appBundle();
+  if (!bundle || !canReplace(bundle)) {
+    // Running from Downloads (macOS runs it from a hidden read-only copy) or from a folder
+    // this user can't change: the only way is the download page.
+    if (this.releasePage) shell.openExternal(this.releasePage);
+    return { ok: true, opened: true };
+  }
+  if (this.state.status === 'downloading') return { ok: true };
+  this.set({ status: 'downloading', percent: 0 });
+  try {
+    const file = (this.info.files || []).find((f) => /\.zip$/i.test(f.url)) || {};
+    const url = macZipURL(this.info.version, file.url);
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-update-'));
+    const zip = path.join(work, 'update.zip');
+    await download(url, zip, (pct) => this.set({ status: 'downloading', percent: pct }));
+    if (file.sha512 && sha512(zip) !== file.sha512) throw new Error('The download was damaged. Try again.');
+    const out = path.join(work, 'app');
+    await run('/usr/bin/ditto', ['-x', '-k', zip, out]);
+    const name = fs.readdirSync(out).find((n) => n.endsWith('.app'));
+    if (!name) throw new Error('The download had no app in it.');
+    await run('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', path.join(out, name)]).catch(() => {});
+    this.set({ status: 'ready' });
+    swapAndRelaunch(bundle, path.join(out, name), work);
+  } catch (e) {
+    this.set({ status: 'error', error: String(e && e.message || e).slice(0, 200) });
+  }
+  return { ok: true };
+};
+
+/** /Applications/Screens PC.app, from the running program inside it. */
+function appBundle() {
+  const m = app.getPath('exe').match(/^(.*?\.app)\//);
+  return m ? m[1] : null;
+}
+
+function canReplace(bundle) {
+  if (bundle.includes('/AppTranslocation/')) return false;
+  try { fs.accessSync(path.dirname(bundle), fs.constants.W_OK); fs.accessSync(bundle, fs.constants.W_OK); return true; } catch { return false; }
+}
+
+function macZipURL(version, file) {
+  const page = releaseURL(null, version);
+  if (/^https?:/.test(file || '')) return file;
+  return page.replace('/releases/tag/', '/releases/download/') + '/' + (file || 'Screens-PC-Mac.zip');
+}
+
+async function download(url, dest, progress) {
+  const r = await net.fetch(url);
+  if (!r.ok) throw new Error(`Download failed (${r.status}).`);
+  const total = Number(r.headers.get('content-length')) || 0;
+  const out = fs.createWriteStream(dest);
+  let got = 0, shown = -1;
+  const reader = r.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    got += value.length;
+    if (!out.write(Buffer.from(value))) await new Promise((res) => out.once('drain', res));
+    const pct = total ? Math.min(99, Math.floor((got / total) * 100)) : 0;
+    if (pct !== shown) { shown = pct; progress(pct); }
+  }
+  await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+}
+
+function sha512(file) {
+  return crypto.createHash('sha512').update(fs.readFileSync(file)).digest('base64');
+}
+
+function run(cmd, args) {
+  return new Promise((res, rej) => execFile(cmd, args, (e) => (e ? rej(e) : res())));
+}
+
+/** Quit; a script outside the app waits for it to close, swaps in the new copy and opens it. */
+function swapAndRelaunch(bundle, fresh, work) {
+  const script = [
+    'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done',
+    'rm -rf "$2.old"',
+    'if mv "$2" "$2.old" && mv "$3" "$2"; then rm -rf "$2.old"; else rm -rf "$2"; mv "$2.old" "$2"; fi',
+    'rm -rf "$4"',
+    'open "$2"',
+  ].join('\n');
+  spawn('/bin/sh', ['-c', script, 'sh', String(process.pid), bundle, fresh, work], { detached: true, stdio: 'ignore' }).unref();
+  setTimeout(() => app.quit(), 500);
 }
 
 /** The release's page on GitHub, from the same app-update.yml electron-updater reads. */

@@ -204,7 +204,7 @@ function presOutline(pres) {
 const REMOTE_EDITS = new Set(['createPresentation', 'updatePresentation', 'setSlideNotes', 'toggleSlide', 'deletePresentation',
   'createPlaylist', 'renamePlaylist', 'deletePlaylist', 'addToPlaylist', 'removeFromPlaylist', 'moveInPlaylist',
   'bibleLookup', 'makeScripture', 'setOutput', 'addScreen', 'renameScreen', 'removeScreen', 'setScreenStageLayout',
-  'reloadLibrary', 'removeSlideMedia']);
+  'reloadLibrary', 'removeSlideMedia', 'setTransition']);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',

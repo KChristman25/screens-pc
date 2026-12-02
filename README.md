@@ -19,8 +19,8 @@ These links always give the newest version. Every version and what changed: [Rel
 **Update** button in the top right of the app.
 
 **Mac:** unzip it and drag **Screens PC** into Applications. The first time, right-click it and choose **Open**
-(or System Settings > Privacy & Security > **Open Anyway**). New versions show an **Update** button that opens
-the download.
+(or System Settings > Privacy & Security > **Open Anyway**). New versions show an **Update** button that
+downloads and installs it in the app (keep it in Applications; a copy run straight from Downloads can't update itself).
 
 **Controlling one computer from another:** on the computer running the show, open **Setup** and turn on
 "Let other computers run the show". On the other computer, click **Connect** (in the top bar, or the Connect menu):

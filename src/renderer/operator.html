@@ -56,75 +56,90 @@
   </div>
 </header>
 
+<div id="clockStrip"><i data-icon="clock" data-size="13"></i><span class="caps">By the clock</span><span id="clockText">Nothing runs by itself right now</span></div>
 <main>
   <section id="setupPage" hidden></section>
+
   <aside id="side">
-    <section>
-      <div class="head"><h2>Services</h2><button id="newService" class="small" title="New service">+</button></div>
-      <ul id="services" class="list"></ul>
-    </section>
-    <section class="grow">
-      <div class="head"><h2>Library</h2>
-        <div>
-          <button id="bibleBtn" class="small">Bible</button>
-          <button id="newItem" class="small" title="New song or slides">+ New</button>
-        </div>
+    <nav id="sideTabs" class="segtabs">
+      <button data-tab="service">Service</button>
+      <button data-tab="library">Library</button>
+      <button data-tab="looks">Looks</button>
+      <button data-tab="canvases" disabled title="Canvases: not in Screens PC yet">Canvases</button>
+    </nav>
+    <div id="tabService" class="tabpane">
+      <div class="svchead">
+        <button id="svcPick" class="svcicon" data-icon="sidebar" data-size="15" title="Choose a service"></button>
+        <div class="svctitle"><b id="serviceName"></b><span id="serviceSub"></span></div>
+        <button id="svcPrev" class="arrow" title="Previous service">‹</button>
+        <button id="svcNext" class="arrow" title="Next service">›</button>
       </div>
-      <input id="search" type="search" placeholder="Search the library">
-      <div id="kinds" class="tabs"></div>
-      <ul id="library" class="list"></ul>
-    </section>
+      <ul id="serviceItems" class="svclist"></ul>
+      <div class="sidefoot edit-only">
+        <button id="newService" class="quiet">+ Service</button>
+        <button id="addHeader" class="quiet">+ Header</button>
+        <span class="spacer"></span>
+        <button id="serviceMenu" class="quiet" title="Rename or delete this service">…</button>
+      </div>
+    </div>
+    <div id="tabLibrary" class="tabpane" hidden>
+      <div class="libhead">
+        <input id="search" type="search" placeholder="Search the library">
+        <button id="bibleBtn" class="quiet" title="Scripture from the KJV">Bible</button>
+        <button id="newItem" class="quiet edit-only" title="New song or slides">+ New</button>
+      </div>
+      <div id="kinds" class="chips"></div>
+      <ul id="library" class="svclist"></ul>
+    </div>
+    <div id="tabLooks" class="tabpane" hidden>
+      <div class="note pad">A look decides what each screen shows. Click one to use it now.</div>
+      <ul id="looksList" class="svclist"></ul>
+    </div>
   </aside>
 
   <section id="center">
-    <div id="serviceCol" hidden>
-      <div class="head"><h2 id="serviceName"></h2>
-        <div><button id="serviceMenu" class="small">…</button></div>
-      </div>
-      <ul id="serviceItems" class="list items"></ul>
-      <div class="row">
-        <button id="addHeader" class="small">+ Header</button>
-        <span class="hint">Drag library items here</span>
-      </div>
+    <div id="monitors">
+      <div class="mon"><div class="monhead"><span id="tallyProgram" class="tally">PROGRAM</span><span id="programDetail"></span></div><div id="monProgram" class="monbox"></div></div>
+      <div class="mon"><div class="monhead"><span class="tally next">NEXT</span><span id="nextDetail"></span></div><div id="monNext" class="monbox"></div></div>
     </div>
-    <div id="slidesCol">
-      <div id="monitors">
-        <div class="mon"><div class="monhead"><span id="tallyProgram" class="tally">PROGRAM</span><span id="programDetail"></span></div><div id="monProgram" class="monbox"></div></div>
-        <div class="mon"><div class="monhead"><span class="tally next">NEXT</span><span id="nextDetail"></span></div><div id="monNext" class="monbox"></div></div>
-      </div>
-      <div id="itemBar" hidden>
-        <h2 id="itemName"></h2>
-        <span id="itemKind" class="chip"></span>
-        <div class="spacer"></div>
-        <label>Theme <select id="itemTheme"></select></label>
-        <label id="arrWrap">Order <select id="itemArr"></select></label>
-        <button id="editWords">Edit words</button>
-        <button id="addToService">Add to service</button>
-        <button id="itemMore" class="small">…</button>
-      </div>
-      <div id="grid"></div>
-      <div id="empty" class="empty">Pick a service or a library item. Click a slide to put it on the screens.</div>
+    <div id="transitionBar" class="edit-only"></div>
+    <div id="slideArea"></div>
+    <div id="empty" class="empty" hidden>Pick a service or a library item. Click a slide to put it on the screens.</div>
+    <div id="bottomBar">
+      <i data-icon="transitions" data-size="13"></i><span>Transitions</span><b>All screens</b>
+      <span class="dim">Words</span><span id="bbWords" class="mono box"></span>
+      <span class="dim">Media</span><span id="bbMedia" class="mono box"></span>
+      <span class="spacer"></span>
+      <i data-icon="gridSmall" data-size="12"></i><input id="zoom" type="range" min="160" max="520" step="10" title="Slide size"><i data-icon="gridLarge" data-size="14"></i>
     </div>
   </section>
 
-  <aside id="live">
-    <h2>Live</h2>
-    <div id="preview" class="preview"></div>
-    <div id="liveInfo" class="liveinfo"></div>
-    <div class="nav">
-      <button id="prevBtn" title="Left arrow">◀ Previous</button>
-      <button id="nextBtn" class="primary" title="Space or right arrow">Next ▶</button>
-    </div>
-    <h3>Next</h3>
-    <div id="nextText" class="nexttext"></div>
-    <h3>Stage message</h3>
-    <div class="row">
-      <input id="stageMsg" placeholder="A message for the band and pastor">
-      <button id="stageSend">Show</button>
-      <button id="stageClear" class="small">✕</button>
-    </div>
-    <div class="keys">
-      <b>Keys</b> Space / → next · ← previous · F1 clear all · F2 slide · F3 media · F5 messages · F6 to logo
+  <aside id="inspector">
+    <nav id="inspTabs" class="segtabs">
+      <button data-tab="slide">Slide</button>
+      <button data-tab="macro" disabled title="Macros: not in Screens PC yet">Macro</button>
+      <button data-tab="tools">Tools</button>
+    </nav>
+    <div id="inspSlide" class="tabpane pad"></div>
+    <div id="inspTools" class="tabpane pad" hidden>
+      <h3>Live</h3>
+      <div id="preview" class="preview"></div>
+      <div id="liveInfo" class="liveinfo"></div>
+      <div class="nav">
+        <button id="prevBtn" title="Left arrow">Previous</button>
+        <button id="nextBtn" class="primary" title="Space or right arrow">Next</button>
+      </div>
+      <h3>Next</h3>
+      <div id="nextText" class="nexttext"></div>
+      <h3>Stage message</h3>
+      <div class="row">
+        <input id="stageMsg" placeholder="A message for the band and pastor">
+        <button id="stageSend">Show</button>
+        <button id="stageClear" class="small">✕</button>
+      </div>
+      <div class="keys">
+        <b>Keys</b> Space / → next · ← previous · F1 clear all · F2 slide · F3 media · F5 messages · F6 to logo
+      </div>
     </div>
   </aside>
 </main>
