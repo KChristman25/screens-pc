@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="108 112 449 408">
+<!-- The Churchfront Screens toolbar mark (Churchfront LLC), redrawn from CueScreensLogo in
+     churchfront-screens/Sources/CueScreens/UI/Style.swift. Placeholder until Screens PC has its own logo. -->
+<path fill="#2F5F87" d="M292 405 L360 405 L352 458 L284 458 Z"/>
+<path fill="#2F5F87" d="M211 452 L465 452 L451.4 520 L211 520 A34 34 0 0 1 211 452 Z"/>
+<path fill="#DAEDFA" d="M154 112 L557 112 L519.676 413 L154 413 A46 46 0 0 1 108 367 L108 158 A46 46 0 0 1 154 112 Z"/>
+<path fill="#232323" d="M158 133 L531 133 L499.008 391 L158 391 A28 28 0 0 1 130 363 L130 161 A28 28 0 0 1 158 133 Z"/>
+<path fill="#5CA2D9" d="M208.5 184 L465 184 L452.4 247 L208.5 247 A31.5 31.5 0 0 1 208.5 184 Z"/>
+<path fill="#2F5F87" d="M197 274 L385 274 L372.2 338 L197 338 A32 32 0 0 1 197 274 Z"/>
+</svg>

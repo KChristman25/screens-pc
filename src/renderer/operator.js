@@ -748,7 +748,9 @@ function renderRemoteBadge(st) {
 for (const el of document.querySelectorAll('[data-icon]')) {
   el.prepend(ScreensIcons.icon(el.dataset.icon, Number(el.dataset.size) || (el.classList.contains('tb-pane') || el.classList.contains('tb-icon') ? 13 : 11)));
 }
+// Hide the logo if its file is missing (also when it already failed before this line ran).
 $('#logo').onerror = () => { $('#logo').hidden = true; };
+if ($('#logo').complete && !$('#logo').naturalWidth) $('#logo').hidden = true;
 if (api.platform === 'darwin' && !REMOTE) document.body.classList.add('mac-titlebar');
 if (REMOTE) { $('#connectBtn').hidden = true; $('#updateBtn').remove(); $('#remoteBadge').hidden = true; }
 
