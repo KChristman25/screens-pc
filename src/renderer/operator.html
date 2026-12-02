@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' screens-media: data:; media-src 'self' screens-media:; font-src 'self' screens-media:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Screens PC</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="operator.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">Screens <span>PC</span></div>
+  <label class="look">Look <select id="look"></select></label>
+  <button id="connectBtn" title="Control another computer (Ctrl+K)">Connect</button>
+  <div class="spacer"></div>
+  <div class="clears">
+    <button data-clear="slide" title="F1">Clear Slide</button>
+    <button data-clear="media" title="F2">Clear Media</button>
+    <button data-clear="all" class="danger" title="F3">Clear All</button>
+    <button id="blackout" title="B">Black</button>
+  </div>
+  <div class="spacer"></div>
+  <button id="updateBtn" class="update" hidden></button>
+  <button id="remoteBadge" class="badge" title="Web remote"></button>
+  <button id="settingsBtn" title="Screens, remote and library">Settings</button>
+</header>
+
+<main>
+  <aside id="side">
+    <section>
+      <div class="head"><h2>Services</h2><button id="newService" class="small" title="New service">+</button></div>
+      <ul id="services" class="list"></ul>
+    </section>
+    <section class="grow">
+      <div class="head"><h2>Library</h2>
+        <div>
+          <button id="bibleBtn" class="small">Bible</button>
+          <button id="newItem" class="small" title="New song or slides">+ New</button>
+        </div>
+      </div>
+      <input id="search" type="search" placeholder="Search the library">
+      <div id="kinds" class="tabs"></div>
+      <ul id="library" class="list"></ul>
+    </section>
+  </aside>
+
+  <section id="center">
+    <div id="serviceCol" hidden>
+      <div class="head"><h2 id="serviceName"></h2>
+        <div><button id="serviceMenu" class="small">…</button></div>
+      </div>
+      <ul id="serviceItems" class="list items"></ul>
+      <div class="row">
+        <button id="addHeader" class="small">+ Header</button>
+        <span class="hint">Drag library items here</span>
+      </div>
+    </div>
+    <div id="slidesCol">
+      <div id="itemBar" hidden>
+        <h2 id="itemName"></h2>
+        <span id="itemKind" class="chip"></span>
+        <div class="spacer"></div>
+        <label>Theme <select id="itemTheme"></select></label>
+        <label id="arrWrap">Order <select id="itemArr"></select></label>
+        <button id="editWords">Edit words</button>
+        <button id="addToService">Add to service</button>
+        <button id="itemMore" class="small">…</button>
+      </div>
+      <div id="grid"></div>
+      <div id="empty" class="empty">Pick a service or a library item. Click a slide to put it on the screens.</div>
+    </div>
+  </section>
+
+  <aside id="live">
+    <h2>Live</h2>
+    <div id="preview" class="preview"></div>
+    <div id="liveInfo" class="liveinfo"></div>
+    <div class="nav">
+      <button id="prevBtn" title="Left arrow">◀ Previous</button>
+      <button id="nextBtn" class="primary" title="Space or right arrow">Next ▶</button>
+    </div>
+    <h3>Next</h3>
+    <div id="nextText" class="nexttext"></div>
+    <h3>Stage message</h3>
+    <div class="row">
+      <input id="stageMsg" placeholder="A message for the band and pastor">
+      <button id="stageSend">Show</button>
+      <button id="stageClear" class="small">✕</button>
+    </div>
+    <div class="keys">
+      <b>Keys</b> Space / → next · ← previous · F1 clear slide · F2 clear media · F3 clear all · B black
+    </div>
+  </aside>
+</main>
+
+<div id="modal" hidden><div class="card"></div></div>
+<div id="menu" hidden></div>
+<div id="toast" hidden></div>
+
+<script src="../shared/render.js"></script>
+<script src="operator.js"></script>
+</body>
+</html>

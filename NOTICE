@@ -1,0 +1,25 @@
+Screens PC
+
+This product is a Windows port of Churchfront Screens
+(https://github.com/Churchfront/churchfront-screens), Copyright 2026 Churchfront LLC,
+licensed under the Apache License, Version 2.0. It was rewritten in JavaScript for
+Electron; the library file format, layout rules and group colors follow that project.
+Screens PC is not made, endorsed or supported by Churchfront LLC. "Churchfront" is a
+registered trademark of Churchfront LLC and is used here only to describe where this
+port comes from and which library format it reads.
+
+The NOTICE of Churchfront Screens follows.
+
+-----
+Churchfront Screens
+Copyright 2026 Churchfront LLC
+
+This product includes the King James Version of the Bible
+(Resources/Bibles/KJV.json, from github.com/thiagobodruk/bible, en_kjv.json).
+The text is in the public domain in most countries. In the United Kingdom,
+rights in the King James Version are vested in the Crown and administered by
+Cambridge University Press; check those terms before distributing it there.
+-----
+
+The Figtree font (src/renderer/fonts) is by Erik Kennedy and licensed under the
+SIL Open Font License 1.1 (src/renderer/fonts/OFL.txt).

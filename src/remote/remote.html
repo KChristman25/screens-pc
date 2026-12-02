@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'">
+<title>Screens Remote</title>
+<link rel="stylesheet" href="remote.css">
+</head>
+<body>
+<div id="login" hidden>
+  <h1>Screens Remote</h1>
+  <p>Enter the PIN set on the presentation computer.</p>
+  <input id="pin" inputmode="numeric" autocomplete="off">
+  <button id="pinGo" class="primary">Connect</button>
+  <p id="pinErr" class="err"></p>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <select id="pick"></select>
+    <span id="conn" class="conn">Connecting…</span>
+  </header>
+  <div id="live" class="live">
+    <div id="liveName" class="liveName"></div>
+    <div id="liveText" class="liveText"></div>
+  </div>
+  <div class="nav">
+    <button id="prev">◀ Prev</button>
+    <button id="next" class="primary">Next ▶</button>
+  </div>
+  <div class="clears">
+    <button data-clear="slide">Clear Slide</button>
+    <button data-clear="media">Clear Media</button>
+    <button data-clear="all" class="danger">Clear All</button>
+    <button id="black">Black</button>
+  </div>
+  <div id="items" class="items"></div>
+  <div id="slides" class="slides"></div>
+  <div class="msg">
+    <input id="msg" placeholder="Stage message">
+    <button id="msgGo">Show</button>
+    <button id="msgClear">✕</button>
+  </div>
+</div>
+<script src="remote.js"></script>
+</body>
+</html>
