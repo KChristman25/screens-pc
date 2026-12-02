@@ -5,6 +5,27 @@ Church presentation software for Windows (it also runs on a Mac), ported from
 writes the same library folder, so a library can be copied between a Mac running
 Churchfront Screens and a PC running Screens PC.
 
+## Download
+
+| | |
+|---|---|
+| **Windows PC** | [**Download Screens PC for Windows**](https://github.com/KChristman25/screens-pc/releases/latest/download/Screens-PC-Setup.exe) |
+| **Mac** (Apple silicon, M1 or later) | [**Download Screens PC for Mac**](https://github.com/KChristman25/screens-pc/releases/latest/download/Screens-PC-Mac.zip) |
+
+These links always give the newest version. Every version and what changed: [Releases](https://github.com/KChristman25/screens-pc/releases).
+
+**Windows:** open the downloaded file. If Windows says "Windows protected your PC", click **More info**, then
+**Run anyway** (the installer isn't signed with a paid certificate). After that, new versions show a green
+**Update** button in the top right of the app.
+
+**Mac:** unzip it and drag **Screens PC** into Applications. The first time, right-click it and choose **Open**
+(or System Settings > Privacy & Security > **Open Anyway**). New versions show an **Update** button that opens
+the download.
+
+**Controlling one computer from another:** on the computer running the show, open **Settings** and turn on
+"Let other computers run the show". On the other computer, click **Connect** at the top: it's listed by name.
+A phone or any browser works too, at the address shown in Settings.
+
 ## What it does (stage 1)
 
 - Services (playlists) with headers, drag and drop from the library, and Next running on into the next item

@@ -46,7 +46,7 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "artifactName": "Screens PC Setup ${version}.exe"
+      "artifactName": "Screens-PC-Setup.exe"
     },
     "mac": {
       "target": [
@@ -58,7 +58,8 @@
         }
       ],
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "artifactName": "Screens-PC-Mac.zip"
     },
     "directories": {
       "output": "dist"
